@@ -752,6 +752,7 @@ export async function plays(id: string): Promise<Drive[]> {
 					clock: p.clock?.displayValue ?? '',
 					// A timeout between downs comes as " & Goal at LAR 15", with no down to its name.
 					down: down && /^\d/.test(down) ? down : null,
+					downNumber: [1, 2, 3, 4].includes(p.start?.down) ? p.start.down : null,
 					// The plays of 2005, and some up to 2008, have no words: "Pass", "Timeout" is what's left.
 					text: p.text || p.type?.text || '',
 					scoring: Boolean(p.scoringPlay),

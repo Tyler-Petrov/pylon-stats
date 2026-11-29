@@ -5,7 +5,7 @@
 	import { period } from '#lib/format.js';
 	import { cn } from '#lib/utils.js';
 	import TeamLogo from '#lib/components/team-logo.svelte';
-	import DriveChart, { charted, colorOf } from '#lib/components/game/drive-chart.svelte';
+	import DriveChart, { charted, colorOf, tagOf } from '#lib/components/game/drive-chart.svelte';
 	import type { GameDetail } from '#lib/types.js';
 
 	let { game }: { game: GameDetail } = $props();
@@ -51,11 +51,11 @@
 		else chosen.set(drive, open);
 	}
 
-	// An open drive draws itself on the field. The plays it draws are numbered, there and in the list, and
+	// An open drive draws itself on the field. The plays it draws carry their down, there and in the list, and
 	// pointing at one in either picks it out in both.
 	const teams = $derived([game.away.team, game.home.team]);
-	const numbers = $derived(
-		new Map(drives.flatMap((drive) => charted(drive).map((play, i) => [play.id, i + 1] as const)))
+	const drawn = $derived(
+		new Map(drives.flatMap((drive) => charted(drive).map((play) => [play.id, play] as const)))
 	);
 	let pointing = $state<string | null>(null);
 </script>
@@ -113,7 +113,8 @@
 					{/if}
 					<ol class="border-t border-border/60">
 						{#each drive.plays as play (play.id)}
-							{@const n = numbers.get(play.id)}
+							{@const n = drawn.get(play.id)}
+							{@const tag = n && tagOf(n)}
 							<li
 								class={cn(
 									'relative border-b border-border/60 py-2 pl-9 transition-colors last:border-0',
@@ -122,11 +123,16 @@
 								onpointerenter={() => (pointing = n ? play.id : null)}
 								onpointerleave={() => (pointing = null)}
 							>
-								{#if n && play.path}
-									<!-- The play's number on the field above. -->
+								{#if n}
+									<!-- The play's down, as on the field above. A kick has none: just its colour. -->
 									<span
-										class="absolute top-2 left-1.5 grid size-5 place-items-center rounded-full font-mono text-[0.6rem] font-semibold text-background"
-										style:background={colorOf(play.path)}>{n}</span
+										class={cn(
+											'absolute rounded-full font-mono text-[0.6rem] font-semibold text-background',
+											tag
+												? 'top-2 left-1.5 grid size-5 place-items-center'
+												: 'top-3.5 left-3.5 size-2'
+										)}
+										style:background={colorOf(n.path)}>{tag}</span
 									>
 								{/if}
 								<p class="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
