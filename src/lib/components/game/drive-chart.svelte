@@ -8,6 +8,15 @@
 		return drive.plays.filter((p): p is Charted => p.path !== null);
 	}
 
+	/**
+	 * What a play is labelled with, on the field and in the list: the down it was on. A kick goes without,
+	 * since it's special teams, not one of the offense's downs.
+	 */
+	export function tagOf(play: Charted) {
+		const kick = ['punt', 'kickoff', 'fieldGoal'].includes(play.path.kind);
+		return kick ? null : play.downNumber;
+	}
+
 	/** Each kind of play in the colour of its kind of stat, so a catch here is a catch in the box score. */
 	export function colorOf(path: PlayPath) {
 		switch (path.kind) {
@@ -214,7 +223,7 @@
 			const from = at(play.path.from + 10, z);
 			return {
 				play,
-				n: i + 1,
+				n: tagOf(play),
 				from,
 				tick: line(at(play.path.from + 10, z - 1.6), at(play.path.from + 10, z + 1.6)),
 				tag: at(play.path.from + 7.8, z),
@@ -374,13 +383,13 @@
 					<circle cx={s.x} cy={s.y} r={s.r} fill="url(#{uid}-glow)" />
 				{/if}
 			{/each}
-			<text
-				x={tag.x}
-				y={tag.y + 3.5 * tag.k}
-				font-size={10 * tag.k + 2}
-				text-anchor="end"
-				class="fill-foreground/60 font-mono">{n}</text
-			>
+			{#if n}<text
+					x={tag.x}
+					y={tag.y + 3.5 * tag.k}
+					font-size={10 * tag.k + 2}
+					text-anchor="end"
+					class="fill-foreground/60 font-mono">{n}</text
+				>{/if}
 		</g>
 	{/each}
 </svg>

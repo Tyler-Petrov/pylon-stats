@@ -275,6 +275,8 @@ export type Play = {
 	clock: string;
 	/** "1st & 10 at SF 28". Null for a kickoff, a timeout, the end of a quarter. */
 	down: string | null;
+	/** Which down it was on, 1 to 4. Null off a down: a kickoff, a timeout, a try. */
+	downNumber: number | null;
 	text: string;
 	scoring: boolean;
 	/** Where it took the ball, for the drive chart. Null for what moves nothing: a timeout, a try, a quarter's end. */
