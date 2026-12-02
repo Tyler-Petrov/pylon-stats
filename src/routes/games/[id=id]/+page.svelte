@@ -55,13 +55,13 @@
 		navigating.to?.route.id === page.route.id ? gameTabOf(game, navigating.to.url) : tab
 	);
 	/**
-	 * This game on another tab. Only the box score goes without `?tab=`: a game on before ESPN has any player
-	 * stats opens on its plays, and a bare address would move the reader to the box score once they arrive.
+	 * This game on another tab. Only the stats go without `?tab=`: a game on before ESPN has any stats opens on
+	 * its drives, and a bare address would move the reader to the stats once they arrive.
 	 */
 	function href(key: GameTab): ResolvedPathname {
 		const path = resolve('/games/[id=id]', { id: game.id });
 		// `resolve` takes no query for a route with params, so the tab goes on after it.
-		return key === 'box' ? path : (`${path}?tab=${key}` as ResolvedPathname);
+		return key === 'stats' ? path : (`${path}?tab=${key}` as ResolvedPathname);
 	}
 	const [send, receive] = indicator();
 
@@ -290,77 +290,87 @@
 		{/if}
 
 		{#if tabs.length}
-			<!-- Switching tabs keeps the scroll where it is, and the underline slides across to the tab picked. On a
-			     phone the strip scrolls sideways should it not fit. -->
-			<nav
-				aria-label="Game"
-				class="-mx-4 mb-5 [scrollbar-width:none] overflow-x-auto px-4 md:mx-0 md:px-0"
-			>
-				<div class="flex w-max min-w-full gap-1 border-b border-border">
-					{#each tabs as { key, label, short } (key)}
-						{@const active = picked === key}
-						<a
-							href={href(key)}
-							aria-current={active ? 'page' : undefined}
-							data-sveltekit-reset="false"
-							data-sveltekit-replacestate
-							class={cn(
-								'relative px-3 pb-2 text-sm whitespace-nowrap transition-colors sm:text-base',
-								active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
-							)}
-						>
-							<span class="sm:hidden">{short}</span>
-							<span class="hidden sm:inline">{label}</span>
-							{#if active}
-								<span
-									in:receive={{ key: 'tab' }}
-									out:send={{ key: 'tab' }}
-									class="absolute inset-x-0 -bottom-px h-0.5 bg-pylon"
-								></span>
-							{/if}
-						</a>
-					{/each}
-				</div>
+			<!-- The tabs split the width between them. Switching keeps the scroll where it is, and the underline
+			     slides across to the tab picked. -->
+			<nav aria-label="Game" class="mb-6 flex border-b border-border">
+				{#each tabs as { key, label } (key)}
+					{@const active = picked === key}
+					<a
+						href={href(key)}
+						aria-current={active ? 'page' : undefined}
+						data-sveltekit-reset="false"
+						data-sveltekit-replacestate
+						class={cn(
+							'relative flex-1 pb-2.5 text-center text-base font-medium transition-colors',
+							active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
+						)}
+					>
+						{label}
+						{#if active}
+							<span
+								in:receive={{ key: 'tab' }}
+								out:send={{ key: 'tab' }}
+								class="absolute inset-x-0 -bottom-px h-0.5 bg-pylon"
+							></span>
+						{/if}
+					</a>
+				{/each}
 			</nav>
 		{/if}
 
-		{#if tab === 'box'}
-			<BoxScore {game} />
-		{:else if tab === 'plays'}
-			<!-- The plays come with the page (see its load), so this boundary only catches a failure and leaves the rest
-			     of the page standing. Svelte 5.57 gets a pending snippet here wrong: while it's mounted, the tab
-			     strip's links keep their old state, even as the underline moves to the new tab. -->
-			<div class="max-w-3xl">
-				<svelte:boundary>
-					<Plays {game} />
+		{#if tab === 'stats'}
+			<!-- The two teams side by side, then each one's players. On a wide screen they sit next to each other. -->
+			<div
+				class={cn(
+					'grid gap-10',
+					game.teamStats.rows.length && game.boxScore.length && 'lg:grid-cols-[22rem_minmax(0,1fr)]'
+				)}
+			>
+				{#if game.teamStats.rows.length}
+					<div class="max-w-3xl">
+						<TeamStats {game} />
+					</div>
+				{/if}
+				{#if game.boxScore.length}
+					<div class="min-w-0">
+						<BoxScore {game} />
+					</div>
+				{/if}
+			</div>
+		{:else if tab === 'drives'}
+			<!-- The scoring plays sum the game up, so they come first on a phone and sit beside the drives on a wide
+			     screen. -->
+			<div class="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
+				<div class="lg:sticky lg:top-6 lg:order-last lg:self-start">
+					<Scoring {game} />
+				</div>
+				<!-- The plays come with the page (see its load), so this boundary only catches a failure and leaves the
+				     rest of the page standing. Svelte 5.57 gets a pending snippet here wrong: while it's mounted, the
+				     tab strip's links keep their old state, even as the underline moves to the new tab. -->
+				<div class="min-w-0">
+					<svelte:boundary>
+						<Plays {game} />
 
-					{#snippet failed(error, reset)}
-						<div class="flex flex-col items-center gap-3 py-16 text-center">
-							<p class="text-muted-foreground">
-								Couldn't load the plays{error instanceof Error ? `: ${error.message}` : ''}
-							</p>
-							<!-- A query that failed stays failed until it's asked again. -->
-							<button
-								type="button"
-								class="text-pylon underline-offset-4 hover:underline"
-								onclick={() => {
-									getPlays(params.id).refresh();
-									reset();
-								}}
-							>
-								Try again
-							</button>
-						</div>
-					{/snippet}
-				</svelte:boundary>
-			</div>
-		{:else if tab === 'stats'}
-			<div class="max-w-3xl">
-				<TeamStats {game} />
-			</div>
-		{:else if tab === 'scoring'}
-			<div class="max-w-3xl">
-				<Scoring {game} />
+						{#snippet failed(error, reset)}
+							<div class="flex flex-col items-center gap-3 py-16 text-center">
+								<p class="text-muted-foreground">
+									Couldn't load the plays{error instanceof Error ? `: ${error.message}` : ''}
+								</p>
+								<!-- A query that failed stays failed until it's asked again. -->
+								<button
+									type="button"
+									class="text-pylon underline-offset-4 hover:underline"
+									onclick={() => {
+										getPlays(params.id).refresh();
+										reset();
+									}}
+								>
+									Try again
+								</button>
+							</div>
+						{/snippet}
+					</svelte:boundary>
+				</div>
 			</div>
 		{/if}
 

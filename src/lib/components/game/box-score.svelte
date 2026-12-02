@@ -16,8 +16,7 @@
 </script>
 
 <section aria-labelledby="box-score">
-	<!-- The page's own tab says "Box score" (routes/games/[id]), so the heading is only for a screen reader. -->
-	<h2 id="box-score" class="sr-only">Box score</h2>
+	<h2 id="box-score" class="mb-3 text-xl">Box score</h2>
 	<div class="mb-4 flex">
 		<div role="group" aria-label="Team" class="flex gap-1 rounded-full border border-border p-1">
 			{#each game.boxScore as side (side.team.id)}

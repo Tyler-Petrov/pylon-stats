@@ -61,7 +61,7 @@
 </script>
 
 <section aria-labelledby="plays">
-	<h2 id="plays" class="sr-only">Play-by-play</h2>
+	<h2 id="plays" class="mb-3 text-xl">Play-by-play</h2>
 	<div class="text-sm">
 		{#each quarters as [quarter, list] (quarter)}
 			<h3
