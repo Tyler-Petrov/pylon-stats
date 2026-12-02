@@ -252,17 +252,21 @@ export type BoxScoreTable = {
 	totals: string[] | null;
 };
 
-/** A number for each team, as the page shows it. */
-export type TeamStat = { label: string; away: string; home: string };
+/** A number for each team, as the page shows it, and the two as numbers to compare, when they can be. */
+export type TeamStat = {
+	label: string;
+	away: string;
+	home: string;
+	/** `better` is null where neither side is ahead for having more, like drives. */
+	lead: { away: number; home: number; better: 'more' | 'fewer' | null } | null;
+};
 
 export type GameDetail = Game & {
 	/** Before kickoff, each team's season averages; after, the game's own numbers. */
 	teamStats: {
 		title: string;
-		/** The handful that tell the game at a glance, each with how far ahead each team is, for a bar. */
-		glance: (TeamStat & { lead: { away: number; home: number; fewer: boolean } | null })[];
-		/** The rest that belong to no category of the box score. */
-		more: TeamStat[];
+		/** Those that belong to no category of the box score, the handful that tell the game first. */
+		rows: TeamStat[];
 		/** The team numbers that go with a category of the box score, by its key. */
 		byCategory: Record<string, TeamStat[]>;
 	};

@@ -360,26 +360,46 @@ const TEAM_STAT_LABELS: Record<string, string> = {
 };
 
 /**
- * Where each team stat goes on a game's page. The glance at the top is in the order here, with which way is
- * better and how to compare the two (`rate` for "2-11", `second` for the yards in "5-45"). A stat for a category
- * of the box score goes with it, under its own label there. Anything not here goes in with the rest.
+ * How to set the two teams' numbers side by side: which way is better (more, unless it says fewer; `null` where
+ * neither is, like drives), and how to read them (`rate` for "2-11" or "16/29", `second` for the yards in
+ * "5-45"). Anything not here: more is better, read as it comes.
  */
-type Lead = { fewer?: boolean; read?: 'rate' | 'second' };
-const TEAM_STAT_GLANCE: Record<string, Lead> = {
-	totalYards: {},
-	firstDowns: {},
+type Lead = { better?: 'fewer' | null; read?: 'rate' | 'second' };
+const TEAM_STAT_LEADS: Record<string, Lead> = {
 	thirdDownEff: { read: 'rate' },
-	turnovers: { fewer: true },
-	totalPenaltiesYards: { fewer: true, read: 'second' },
-	possessionTime: {},
-	// Before kickoff.
-	totalPointsPerGame: {},
-	totalPointsPerGameAllowed: { fewer: true },
-	yardsPerGame: {},
-	yardsPerGameAllowed: { fewer: true },
-	passingYardsPerGame: {},
-	rushingYardsPerGame: {}
+	fourthDownEff: { read: 'rate' },
+	redZoneAttempts: { read: 'rate' },
+	completionAttempts: { read: 'rate' },
+	totalPenaltiesYards: { better: 'fewer', read: 'second' },
+	sacksYardsLost: { better: 'fewer', read: 'second' },
+	turnovers: { better: 'fewer' },
+	fumblesLost: { better: 'fewer' },
+	interceptions: { better: 'fewer' },
+	totalDrives: { better: null },
+	totalOffensivePlays: { better: null },
+	rushingAttempts: { better: null },
+	totalPointsPerGameAllowed: { better: 'fewer' },
+	yardsPerGameAllowed: { better: 'fewer' },
+	passingYardsPerGameAllowed: { better: 'fewer' },
+	rushingYardsPerGameAllowed: { better: 'fewer' }
 };
+/** The handful that tell the game at a glance, first and in this order. The rest follow in ESPN's. */
+const TEAM_STAT_GLANCE = [
+	'totalYards',
+	'firstDowns',
+	'thirdDownEff',
+	'turnovers',
+	'totalPenaltiesYards',
+	'possessionTime',
+	// Before kickoff.
+	'totalPointsPerGame',
+	'totalPointsPerGameAllowed',
+	'yardsPerGame',
+	'yardsPerGameAllowed',
+	'passingYardsPerGame',
+	'rushingYardsPerGame'
+];
+/** A stat that goes with a category of the box score, under its own label there. */
 const TEAM_STAT_CATEGORY: Record<string, [category: string, label: string]> = {
 	netPassingYards: ['passing', 'Yards'],
 	completionAttempts: ['passing', 'Comp / att'],
@@ -401,11 +421,18 @@ const TEAM_STAT_MORE_LABELS: Record<string, string> = {
 function leadValue(display: string, read: Lead['read']) {
 	const time = /^(\d+):(\d+)$/.exec(display);
 	if (time) return Number(time[1]) * 60 + Number(time[2]);
-	const pair = /^(\d+)-(\d+)$/.exec(display);
+	const pair = /^(\d+)[-/](\d+)$/.exec(display);
 	if (pair && read === 'rate') return Number(pair[2]) ? Number(pair[1]) / Number(pair[2]) : 0;
 	if (pair) return Number(pair[read === 'second' ? 2 : 1]);
 	const value = parseFloat(display);
 	return Number.isFinite(value) ? value : null;
+}
+
+/** Both teams' numbers for a stat, and how they compare, for the bars. */
+function teamStat(name: string, label: string, away: string, home: string): TeamStat {
+	const { better = 'more', read } = TEAM_STAT_LEADS[name] ?? {};
+	const [a, h] = [away, home].map((value) => leadValue(value, read));
+	return { label, away, home, lead: a == null || h == null ? null : { away: a, home: h, better } };
 }
 
 const BOX_SCORE_NAMES: Record<string, string> = {
@@ -519,37 +546,24 @@ function teamStatsOf(
 			away: s.displayValue as string,
 			home: (homeStats.find((t) => t.name === s.name)?.displayValue ?? '—') as string
 		}));
-	// The glance and each category in the order they're listed in, the rest in ESPN's.
-	const listed = (list: object, name: string) => Object.keys(list).indexOf(name);
-	const placed = (list: object) =>
-		stats
-			.filter(({ name }) => listed(list, name) !== -1)
-			.sort((a, b) => listed(list, a.name) - listed(list, b.name));
-
 	const byCategory: Record<string, TeamStat[]> = {};
-	for (const { name, away, home } of placed(TEAM_STAT_CATEGORY)) {
-		const [category, label] = TEAM_STAT_CATEGORY[name];
-		if (shared(category)) (byCategory[category] ??= []).push({ label, away, home });
+	for (const [name, [category, label]] of Object.entries(TEAM_STAT_CATEGORY)) {
+		const stat = stats.find((s) => s.name === name);
+		if (stat && shared(category))
+			(byCategory[category] ??= []).push(teamStat(name, label, stat.away, stat.home));
 	}
+	const glance = (name: string) => {
+		const at = TEAM_STAT_GLANCE.indexOf(name);
+		return at === -1 ? TEAM_STAT_GLANCE.length : at;
+	};
 	return {
 		title: state === 'pre' ? 'Season averages' : 'Team stats',
-		glance: placed(TEAM_STAT_GLANCE).map(({ name, label, away, home }) => {
-			const { fewer = false, read } = TEAM_STAT_GLANCE[name];
-			const [a, h] = [away, home].map((value) => leadValue(value, read));
-			return {
-				label,
-				away,
-				home,
-				lead: a == null || h == null ? null : { away: a, home: h, fewer }
-			};
-		}),
-		more: stats
-			.filter(({ name }) => !TEAM_STAT_GLANCE[name] && !shared(TEAM_STAT_CATEGORY[name]?.[0] ?? ''))
-			.map(({ name, label, away, home }) => ({
-				label: TEAM_STAT_MORE_LABELS[name] ?? label,
-				away,
-				home
-			})),
+		rows: stats
+			.filter(({ name }) => !shared(TEAM_STAT_CATEGORY[name]?.[0] ?? ''))
+			.sort((a, b) => glance(a.name) - glance(b.name))
+			.map(({ name, label, away, home }) =>
+				teamStat(name, TEAM_STAT_MORE_LABELS[name] ?? label, away, home)
+			),
 		byCategory
 	};
 }

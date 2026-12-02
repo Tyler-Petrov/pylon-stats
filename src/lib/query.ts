@@ -34,7 +34,7 @@ export function gameTabs(game: GameDetail) {
 			{
 				key: 'stats',
 				label: 'Stats',
-				shown: game.boxScore.length > 0 || game.teamStats.glance.length > 0
+				shown: game.boxScore.length > 0 || game.teamStats.rows.length > 0
 			},
 			{ key: 'drives', label: 'Drives', shown: game.state !== 'pre' }
 		] satisfies { key: GameTab; label: string; shown: boolean }[]
