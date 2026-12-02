@@ -149,11 +149,11 @@
 										>
 											<th
 												class={cn(
-													'truncate px-2.5 py-2 text-left font-display text-lg font-bold text-foreground @min-[30rem]:px-3 @min-[54rem]:px-4',
+													'px-2.5 py-2 text-left font-display text-lg font-bold text-foreground @min-[30rem]:px-3 @min-[54rem]:px-4',
 													pinned
 												)}
 											>
-												{division.name}
+												<span class="block truncate">{division.name}</span>
 											</th>
 											{#each columns as column (column.label)}
 												<th
