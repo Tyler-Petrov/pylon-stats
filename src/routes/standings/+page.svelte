@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { getStandings } from '#lib/nfl.remote.js';
-	import { signed } from '#lib/format.js';
+	import { record, signed } from '#lib/format.js';
 	import { fadeIn } from '#lib/motion.js';
 	import { cn } from '#lib/utils.js';
 	import PageHeader from '#lib/components/page-header.svelte';
@@ -16,30 +16,36 @@
 		NFC: 'National Football Conference'
 	};
 
-	/* Every division's table gets the same widths (`table-fixed`), so the columns line up down the page and the
-	   team column takes what's left. Widths and which columns show go by the width of the tables, not the
-	   window, since the sidebar takes a share of it on larger screens: phones (under 30rem) get the core stats,
-	   points come in at 40rem, and the home, road and division records at 42rem. Below 54rem it's all a little
-	   tighter. From the md breakpoint every column shows, as it always has, and a table too narrow for them all
-	   scrolls sideways. */
-	const narrow = 'w-7 @min-[30rem]:w-8 @min-[54rem]:w-9';
-	const medium = 'w-11 @min-[30rem]:w-12 @min-[54rem]:w-14';
-	const points = 'hidden @min-[40rem]:table-cell md:table-cell';
-	const splits = 'hidden @min-[42rem]:table-cell md:table-cell';
+	/* Every column shows at every width. Each conference's four tables scroll sideways together when they don't
+	   fit, with the team column pinned to the left. Sizes go by the width the tables have to show in, not the
+	   window, since the sidebar takes a share of it on larger screens: under 30rem a team is its abbreviation,
+	   then its nickname, and from 55rem its full name. Every division's table gets the same widths
+	   (`table-fixed`), so the columns line up down the page and the team column takes what's left. */
+	const medium = 'w-12 @min-[54rem]:w-14';
+	const split = 'w-14 @min-[54rem]:w-18';
 	const columns = [
-		{ label: 'W', title: 'Wins', width: narrow },
-		{ label: 'L', title: 'Losses', width: narrow },
-		{ label: 'T', title: 'Ties', width: narrow },
+		{ label: 'REC', title: 'Record', width: 'w-16 @min-[54rem]:w-20' },
 		{ label: 'PCT', title: 'Win percentage', width: medium },
-		{ label: 'PF', title: 'Points for', width: 'w-11 @min-[54rem]:w-14', show: points },
-		{ label: 'PA', title: 'Points against', width: 'w-11 @min-[54rem]:w-14', show: points },
+		{ label: 'PF', title: 'Points for', width: 'w-11 @min-[54rem]:w-14' },
+		{ label: 'PA', title: 'Points against', width: 'w-11 @min-[54rem]:w-14' },
 		{ label: 'DIFF', title: 'Point differential', width: medium },
-		{ label: 'HOME', title: 'Home record', width: 'w-14 @min-[54rem]:w-18', show: splits },
-		{ label: 'AWAY', title: 'Road record', width: 'w-14 @min-[54rem]:w-18', show: splits },
-		{ label: 'DIV', title: 'Division record', width: 'w-14 @min-[54rem]:w-18', show: splits },
-		{ label: 'STRK', title: 'Streak', width: 'w-10 @min-[30rem]:w-12 @min-[54rem]:w-16' }
+		{ label: 'HOME', title: 'Home record', width: split },
+		{ label: 'AWAY', title: 'Road record', width: split },
+		{ label: 'DIV', title: 'Division record', width: split },
+		{ label: 'STRK', title: 'Streak', width: 'w-12 @min-[54rem]:w-16' }
 	];
+
+	/* The team column stays put while the stats scroll under it (`.pinned` below). Its last 1rem of right padding
+	   is where they fade into it. */
+	const pinned = 'pinned sticky left-0 z-10';
 </script>
+
+<!-- A record ("9-7-1") with its wins in green, losses in red and ties left white. -->
+{#snippet colored(value: string)}
+	{#each value.split('-') as part, i (i)}{#if i}-{/if}<span
+			class={cn(i === 0 && 'text-turf', i === 1 && 'text-flag')}>{part}</span
+		>{/each}
+{/snippet}
 
 <PageHeader
 	title="Standings"
@@ -97,35 +103,43 @@
 				</h2>
 			</header>
 
-			<div class="grid gap-8 md:gap-10">
-				{#each conference.divisions as division (division.name)}
-					<div class="relative min-w-0">
-						<!-- Blurs the shield behind the table so its rows stay legible, fading out above the division name. -->
-						<div
-							aria-hidden="true"
-							class="pointer-events-none absolute inset-0 bg-background/25 mask-[linear-gradient(to_bottom,transparent,black_2.5rem)] backdrop-blur-md"
-						></div>
-						<div class="relative overflow-x-auto">
-							<!-- The container is the table's own width, so a table that scrolls sizes itself for the width it
-						     scrolls to. -->
-							<div class="@container min-w-[19.25rem] md:min-w-[41.75rem]">
-								<table class="w-full table-fixed text-sm">
+			<!-- Its width is the width the tables have to show in; the grid inside is as wide as they need. -->
+			<div class="@container">
+				<!-- While the tables don't fit, the stats fade out at the right edge, and 1rem of padding past the last
+				     column (the fade's width) means they're all clear of it once scrolled to the end. No overscroll
+				     effect at either end: Android's stretch there holds on to a swipe back. -->
+				<div
+					class="overflow-x-auto overscroll-x-none mask-[linear-gradient(to_left,transparent,black_1rem)] pr-4 @min-[41rem]:mask-none @min-[41rem]:pr-0"
+				>
+					<div class="grid min-w-[36.5rem] gap-8 md:gap-10 @min-[30rem]:min-w-[39.75rem]">
+						{#each conference.divisions as division (division.name)}
+							<div class="relative min-w-0">
+								<!-- Blurs the shield behind the table so its rows stay legible, fading out above the division name. Only
+								     where the tables fit: a blur under scrolling tables is redrawn every frame, and the scroller's
+								     fade (its mask) keeps it from reaching the shield anyway. -->
+								<div
+									aria-hidden="true"
+									class="pointer-events-none absolute inset-0 bg-background/25 mask-[linear-gradient(to_bottom,transparent,black_2.5rem)] @min-[41rem]:backdrop-blur-md"
+								></div>
+								<table class="relative w-full table-fixed text-sm">
 									<thead>
 										<tr
 											class="border-b border-[color-mix(in_oklab,var(--conference)_50%,var(--border))] text-xs text-muted-foreground"
 										>
 											<th
-												class="truncate px-2.5 py-2 text-left font-display text-lg font-bold text-foreground @min-[30rem]:px-3 @min-[54rem]:px-4"
+												class={cn(
+													'py-2 pr-4 pl-2.5 text-left font-display text-lg font-bold text-foreground @min-[30rem]:pl-3 @min-[54rem]:pl-4',
+													pinned
+												)}
 											>
-												{division.name}
+												<span class="block truncate">{division.name}</span>
 											</th>
 											{#each columns as column (column.label)}
 												<th
 													title={column.title}
 													class={cn(
-														'px-1 py-2 text-right font-medium last:pr-2.5 @min-[30rem]:px-1.5 @min-[30rem]:last:pr-4 @min-[54rem]:px-2',
-														column.width,
-														column.show
+														'px-1.5 py-2 text-right font-medium last:pr-4 @min-[54rem]:px-2',
+														column.width
 													)}
 												>
 													{column.label}
@@ -138,12 +152,12 @@
 											{@const playoff = row.seed !== null && row.seed <= 7}
 											<tr
 												style:--team={row.team.color}
-												class="border-b border-border transition-colors last:border-0 hover:bg-[color-mix(in_oklab,var(--team)_14%,transparent)] [&>td]:px-1 [&>td]:text-right [&>td]:stat @min-[30rem]:[&>td]:px-1.5 @min-[54rem]:[&>td]:px-2 [&>td:last-child]:pr-2.5 @min-[30rem]:[&>td:last-child]:pr-4"
+												class="border-b border-border transition-colors last:border-0 hover:bg-[color-mix(in_oklab,var(--team)_14%,transparent)] [&>td]:px-1.5 [&>td]:text-right [&>td]:stat @min-[54rem]:[&>td]:px-2 [&>td:last-child]:pr-4"
 											>
-												<td class="p-0!">
+												<td class={cn('p-0!', pinned)}>
 													<a
 														href={resolve('/teams/[id=id]', { id: row.team.id })}
-														class="flex min-w-0 items-center gap-1.5 px-2.5 py-2 font-sans -outline-offset-2 hover:underline @min-[30rem]:px-3 @min-[54rem]:gap-2.5 @min-[54rem]:px-4"
+														class="flex min-w-0 items-center gap-1.5 py-2 pr-4 pl-2.5 font-sans -outline-offset-2 hover:underline @min-[30rem]:pl-3 @min-[54rem]:gap-2.5 @min-[54rem]:pl-4"
 													>
 														<TeamLogo team={row.team} class="size-6 shrink-0" />
 														<!-- The full name where there's room for it, the nickname in narrower tables, the abbreviation on phones. -->
@@ -170,28 +184,63 @@
 														{/if}
 													</a>
 												</td>
-												<td>{row.wins}</td>
-												<td>{row.losses}</td>
-												<td>{row.ties}</td>
+												<td>{@render colored(record(row))}</td>
 												<td>{row.pct}</td>
-												<td class={points}>{row.pointsFor}</td>
-												<td class={points}>{row.pointsAgainst}</td>
+												<td>{row.pointsFor}</td>
+												<td>{row.pointsAgainst}</td>
 												<td class={cn(row.diff > 0 && 'text-turf', row.diff < 0 && 'text-flag')}>
 													{signed(row.diff)}
 												</td>
-												<td class={splits}>{row.home}</td>
-												<td class={splits}>{row.road}</td>
-												<td class={splits}>{row.division}</td>
-												<td>{row.streak}</td>
+												<td>{@render colored(row.home)}</td>
+												<td>{@render colored(row.road)}</td>
+												<td>{@render colored(row.division)}</td>
+												<td
+													class={cn(
+														row.streak.startsWith('W') && 'text-turf',
+														row.streak.startsWith('L') && 'text-flag'
+													)}
+												>
+													{row.streak}
+												</td>
 											</tr>
 										{/each}
 									</tbody>
 								</table>
 							</div>
-						</div>
+						{/each}
 					</div>
-				{/each}
+				</div>
 			</div>
 		</section>
 	{/each}
 </div>
+
+<style>
+	/* A pinned cell's background: the section's colour under the tables' blur, fading out over its last 1rem so
+	   the stats passing under it fade into it. Plain, not animated, so scrolling only moves layers. */
+	.pinned::before {
+		--pin: color-mix(in oklab, var(--conference) 4.5%, var(--background));
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		pointer-events: none;
+		background: linear-gradient(to right, var(--pin) calc(100% - 1rem), transparent);
+	}
+
+	/* The row's hover tint is under the cell, so the cell takes it itself. */
+	tbody tr:hover > .pinned::before {
+		--pin: color-mix(
+			in oklab,
+			var(--team) 14%,
+			color-mix(in oklab, var(--conference) 4.5%, var(--background))
+		);
+	}
+
+	/* Tables that fit don't scroll, so nothing passes under the team column. */
+	@container (min-width: 41rem) {
+		.pinned::before {
+			display: none;
+		}
+	}
+</style>
