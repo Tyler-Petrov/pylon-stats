@@ -14,7 +14,7 @@
 	import BoxScore from '#lib/components/game/box-score.svelte';
 	import Plays from '#lib/components/game/plays.svelte';
 	import Scoring from '#lib/components/game/scoring.svelte';
-	import TeamStats from '#lib/components/game/team-stats.svelte';
+	import Glance from '#lib/components/game/glance.svelte';
 	import type { GameSide } from '#lib/types.js';
 	import type { PageProps } from './$types';
 
@@ -319,24 +319,14 @@
 		{/if}
 
 		{#if tab === 'stats'}
-			<!-- The two teams side by side, then each one's players. On a wide screen they sit next to each other. -->
-			<div
-				class={cn(
-					'grid gap-10',
-					game.teamStats.rows.length && game.boxScore.length && 'lg:grid-cols-[22rem_minmax(0,1fr)]'
-				)}
-			>
-				{#if game.teamStats.rows.length}
-					<div class="max-w-3xl">
-						<TeamStats {game} />
-					</div>
-				{/if}
-				{#if game.boxScore.length}
-					<div class="min-w-0">
-						<BoxScore {game} />
-					</div>
-				{/if}
-			</div>
+			<!-- The game at a glance, then the rest of it a category at a time, each team's numbers in it and then
+			     each player's. -->
+			<Glance {game} />
+			{#if game.boxScore.length}
+				<div class="mt-8">
+					<BoxScore {game} />
+				</div>
+			{/if}
 		{:else if tab === 'drives'}
 			<!-- The scoring plays sum the game up, so they come first on a phone and sit beside the drives on a wide
 			     screen. -->

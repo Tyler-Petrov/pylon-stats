@@ -9,6 +9,8 @@ export type Team = {
 	nickname: string;
 	/** A hex colour that reads on the dark page. */
 	color: string;
+	/** The team's own two colours, as it wears them, whether or not they read on the page. */
+	uniform: { main: string; trim: string };
 	logo: string;
 };
 
@@ -240,6 +242,8 @@ export type SearchResults = {
 
 /** One category of a game's box score for one team, "Passing" or "Defense": a row per player. */
 export type BoxScoreTable = {
+	/** What the category is, whatever it's called: "passing", "kickReturns", "touchdowns". */
+	key: string;
 	name: string;
 	/** Column headings ("C/ATT", "YDS"), with what each stands for. */
 	labels: { short: string; long: string }[];
@@ -248,11 +252,19 @@ export type BoxScoreTable = {
 	totals: string[] | null;
 };
 
+/** A number for each team, as the page shows it. */
+export type TeamStat = { label: string; away: string; home: string };
+
 export type GameDetail = Game & {
 	/** Before kickoff, each team's season averages; after, the game's own numbers. */
 	teamStats: {
 		title: string;
-		rows: { label: string; away: string; home: string; sub: boolean }[];
+		/** The handful that tell the game at a glance, each with how far ahead each team is, for a bar. */
+		glance: (TeamStat & { lead: { away: number; home: number; fewer: boolean } | null })[];
+		/** The rest that belong to no category of the box score. */
+		more: TeamStat[];
+		/** The team numbers that go with a category of the box score, by its key. */
+		byCategory: Record<string, TeamStat[]>;
 	};
 	/** Away team first. Each team's categories line up by name. Empty before kickoff. */
 	boxScore: { team: Team; tables: BoxScoreTable[] }[];
