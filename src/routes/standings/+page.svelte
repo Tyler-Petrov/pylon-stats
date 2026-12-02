@@ -222,12 +222,20 @@
 	}
 
 	/* The row's hover tint is under the cell, so the cell takes it itself. */
-	tr:hover > .pinned::before {
+	tbody tr:hover > .pinned::before {
 		--pin: color-mix(
 			in oklab,
 			var(--team) 14%,
 			color-mix(in oklab, var(--conference) 4.5%, var(--background))
 		);
+	}
+
+	/* Where scroll timelines aren't supported the animation just ends at once, so the background shows from the
+	   start; at least keep it off tables that fit. */
+	@container (min-width: 43rem) {
+		.pinned::before {
+			display: none;
+		}
 	}
 
 	@keyframes pin {
