@@ -359,7 +359,7 @@
 	export type Activity = keyof typeof SCENES;
 
 	export const activityOf = (category: string): Activity =>
-		category in SCENES ? (category as Activity) : 'rushing';
+		Object.hasOwn(SCENES, category) ? (category as Activity) : 'rushing';
 </script>
 
 <script lang="ts">
