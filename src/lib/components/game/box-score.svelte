@@ -54,7 +54,7 @@
 				<!-- The category's banner: a player at it, in the team's colours, over its yard lines. The player stands
 				     on the banner's floor and out over its top. -->
 				<div
-					class="relative mb-4 flex h-16 items-center rounded-xl pl-24"
+					class="relative mb-4 flex h-16 items-center rounded-xl pl-30"
 					style:background="linear-gradient(90deg, color-mix(in oklab, {shown.team.color} 34%, transparent),
 					color-mix(in oklab, {shown.team.color} 8%, transparent))"
 				>
