@@ -589,20 +589,21 @@
 {/snippet}
 
 <!-- Back to front: the far arm and leg in shadow, the body, the near leg, the helmet, then the near arm, which is
-     the nearest thing to us even when it's raised past the helmet. The whole figure goes down first in its rim, then each part over it in its gap and its own
-     colours. -->
+     the nearest thing to us even when it's raised past the helmet. The whole figure goes down first in its rim,
+     then each part over it in its gap and its own colours. -->
 {#snippet figure(pose: Pose, kit: Team['uniform'])}
 	{@const b = build(pose)}
 	{#each [[RIM_PAINT], [gapFor(kit), OWN]] as paints, layer (layer)}
+		<!-- A ball in the far hand goes under that glove, and under the body. -->
+		{#if b.held === 'far'}
+			{#each paints as paint, i (i)}{@render ball(b, paint)}{/each}
+		{/if}
 		{#each paints as paint, i (i)}
 			<g style:filter={paint.ink ? undefined : 'brightness(0.68)'}>
 				{@render arm(b.arms.far, kit, paint)}
 				{@render leg(b.legs.far, kit, paint)}
 			</g>
 		{/each}
-		{#if b.held === 'far'}
-			{#each paints as paint, i (i)}{@render ball(b, paint)}{/each}
-		{/if}
 		{#each paints as paint, i (i)}{@render body(b, kit, paint)}{/each}
 		{#each paints as paint, i (i)}{@render leg(b.legs.near, kit, paint)}{/each}
 		{#each paints as paint, i (i)}{@render helmet(b, kit, paint)}{/each}

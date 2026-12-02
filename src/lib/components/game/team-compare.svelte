@@ -9,7 +9,10 @@
 	 * fewer is better (turnovers), each side's bar is the other's count, so the side with none still has one.
 	 */
 	function bars(lead: NonNullable<TeamStat['lead']>) {
-		const [away, home] = lead.better === 'fewer' ? [lead.home, lead.away] : [lead.away, lead.home];
+		const [a, h] = lead.better === 'fewer' ? [lead.home, lead.away] : [lead.away, lead.home];
+		// Yards can go below nothing (−9 net passing): measured up from the lower of the two, then.
+		const floor = Math.min(0, a, h);
+		const [away, home] = [a - floor, h - floor];
 		const most = Math.max(away, home);
 		const ahead = lead.better && away !== home ? (away > home ? 'away' : 'home') : null;
 		return { away: most ? away / most : 0, home: most ? home / most : 0, ahead };
@@ -19,7 +22,7 @@
 <!-- Away on the left and home on the right, as in the header, each with a bar in its colour down its side of the
      middle. Two columns of them on a wide screen. -->
 <dl class="grid gap-x-10 text-sm sm:grid-cols-2">
-	{#each stats as stat (stat.label)}
+	{#each stats as stat, i (i)}
 		{@const bar = stat.lead && bars(stat.lead)}
 		<div class="border-b border-border pt-2 pb-2.5">
 			<div class="grid grid-cols-[5rem_minmax(0,1fr)_5rem] items-center">

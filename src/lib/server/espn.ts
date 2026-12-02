@@ -536,7 +536,8 @@ function teamStatsOf(
 ): GameDetail['teamStats'] {
 	// A category's numbers go with it only if both teams have it, or they'd go missing for the one that hasn't.
 	const shared = (key: string) =>
-		boxScore.length === 2 && boxScore.every((side) => side.tables.some((t) => t.key === key));
+		boxScore.length === 2 &&
+		boxScore.every((side) => side.tables.some((t) => t.key === key && t.rows.length));
 	// ESPN lists interceptions twice, under passing and again under turnovers.
 	const stats = awayStats
 		.filter((s, i, all) => all.findIndex((t) => t.name === s.name) === i)
