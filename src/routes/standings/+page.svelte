@@ -16,29 +16,36 @@
 		NFC: 'National Football Conference'
 	};
 
-	/* Every division's table gets the same widths (`table-fixed`), so the columns line up down the page and the
-	   team column takes what's left. Widths and which columns show go by the width of the tables, not the
-	   window, since the sidebar takes a share of it on larger screens: phones (under 30rem) get the core stats,
-	   points come in at 40rem, and the home, road and division records at 42rem. Below 54rem it's all a little
-	   tighter. From the md breakpoint every column shows, as it always has, and a table too narrow for them all
-	   scrolls sideways. */
-	const narrow = 'w-7 @min-[30rem]:w-8 @min-[54rem]:w-9';
-	const medium = 'w-11 @min-[30rem]:w-12 @min-[54rem]:w-14';
-	const points = 'hidden @min-[40rem]:table-cell md:table-cell';
-	const splits = 'hidden @min-[42rem]:table-cell md:table-cell';
+	/* Every column shows at every width. Each conference's four tables scroll sideways together when they don't
+	   fit, with the team column pinned to the left. Sizes go by the width the tables have to show in, not the
+	   window, since the sidebar takes a share of it on larger screens: under 30rem a team is its abbreviation,
+	   then its nickname, and from 55rem its full name. Every division's table gets the same widths
+	   (`table-fixed`), so the columns line up down the page and the team column takes what's left. */
+	const narrow = 'w-8 @min-[54rem]:w-9';
+	const medium = 'w-12 @min-[54rem]:w-14';
+	const record = 'w-14 @min-[54rem]:w-18';
 	const columns = [
 		{ label: 'W', title: 'Wins', width: narrow },
 		{ label: 'L', title: 'Losses', width: narrow },
 		{ label: 'T', title: 'Ties', width: narrow },
 		{ label: 'PCT', title: 'Win percentage', width: medium },
-		{ label: 'PF', title: 'Points for', width: 'w-11 @min-[54rem]:w-14', show: points },
-		{ label: 'PA', title: 'Points against', width: 'w-11 @min-[54rem]:w-14', show: points },
+		{ label: 'PF', title: 'Points for', width: 'w-11 @min-[54rem]:w-14' },
+		{ label: 'PA', title: 'Points against', width: 'w-11 @min-[54rem]:w-14' },
 		{ label: 'DIFF', title: 'Point differential', width: medium },
-		{ label: 'HOME', title: 'Home record', width: 'w-14 @min-[54rem]:w-18', show: splits },
-		{ label: 'AWAY', title: 'Road record', width: 'w-14 @min-[54rem]:w-18', show: splits },
-		{ label: 'DIV', title: 'Division record', width: 'w-14 @min-[54rem]:w-18', show: splits },
-		{ label: 'STRK', title: 'Streak', width: 'w-10 @min-[30rem]:w-12 @min-[54rem]:w-16' }
+		{ label: 'HOME', title: 'Home record', width: record },
+		{ label: 'AWAY', title: 'Road record', width: record },
+		{ label: 'DIV', title: 'Division record', width: record },
+		{ label: 'STRK', title: 'Streak', width: 'w-12 @min-[54rem]:w-16' }
 	];
+
+	/* The team column stays put while the stats scroll under it. It only takes a solid background (the section's
+	   colour under the tables' blur) and an edge once the tables have moved, so at rest it shows the
+	   conference's wash behind it like the rest of the row. */
+	const pinned =
+		'sticky left-0 z-10 group-data-scrolled/scroller:bg-[color-mix(in_oklab,var(--conference)_4.5%,var(--background))] group-data-scrolled/scroller:shadow-[inset_-1px_0_0_var(--border)]';
+
+	/** Which conferences' tables are scrolled away from their start. */
+	const scrolled: Record<string, boolean> = $state({});
 </script>
 
 <PageHeader
@@ -97,100 +104,110 @@
 				</h2>
 			</header>
 
-			<div class="grid gap-8 md:gap-10">
-				{#each conference.divisions as division (division.name)}
-					<div class="relative min-w-0">
-						<!-- Blurs the shield behind the table so its rows stay legible, fading out above the division name. -->
-						<div
-							aria-hidden="true"
-							class="pointer-events-none absolute inset-0 bg-background/25 mask-[linear-gradient(to_bottom,transparent,black_2.5rem)] backdrop-blur-md"
-						></div>
-						<div class="relative overflow-x-auto">
-							<!-- The container is the table's own width, so a table that scrolls sizes itself for the width it
-						     scrolls to. -->
-							<div class="@container min-w-[19.25rem] md:min-w-[41.75rem]">
-								<table class="w-full table-fixed text-sm">
-									<thead>
-										<tr
-											class="border-b border-[color-mix(in_oklab,var(--conference)_50%,var(--border))] text-xs text-muted-foreground"
+			<!-- Its own width is the width the tables have to show in; the grid inside is as wide as they need. -->
+			<div
+				data-scrolled={scrolled[conference.name] || undefined}
+				onscroll={(event) => (scrolled[conference.name] = event.currentTarget.scrollLeft > 0)}
+				class="group/scroller @container overflow-x-auto overscroll-x-contain"
+			>
+				<div class="grid min-w-[38.5rem] gap-8 md:gap-10 @min-[30rem]:min-w-[41.75rem]">
+					{#each conference.divisions as division (division.name)}
+						<div class="relative min-w-0">
+							<!-- Blurs the shield behind the table so its rows stay legible, fading out above the division name. -->
+							<div
+								aria-hidden="true"
+								class="pointer-events-none absolute inset-0 bg-background/25 mask-[linear-gradient(to_bottom,transparent,black_2.5rem)] backdrop-blur-md"
+							></div>
+							<table class="relative w-full table-fixed text-sm">
+								<thead>
+									<tr
+										class="border-b border-[color-mix(in_oklab,var(--conference)_50%,var(--border))] text-xs text-muted-foreground"
+									>
+										<th
+											class={cn(
+												'truncate px-2.5 py-2 text-left font-display text-lg font-bold text-foreground @min-[30rem]:px-3 @min-[54rem]:px-4',
+												pinned
+											)}
 										>
+											{division.name}
+										</th>
+										{#each columns as column (column.label)}
 											<th
-												class="truncate px-2.5 py-2 text-left font-display text-lg font-bold text-foreground @min-[30rem]:px-3 @min-[54rem]:px-4"
+												title={column.title}
+												class={cn(
+													'px-1.5 py-2 text-right font-medium last:pr-4 @min-[54rem]:px-2',
+													column.width
+												)}
 											>
-												{division.name}
+												{column.label}
 											</th>
-											{#each columns as column (column.label)}
-												<th
-													title={column.title}
-													class={cn(
-														'px-1 py-2 text-right font-medium last:pr-2.5 @min-[30rem]:px-1.5 @min-[30rem]:last:pr-4 @min-[54rem]:px-2',
-														column.width,
-														column.show
-													)}
-												>
-													{column.label}
-												</th>
-											{/each}
-										</tr>
-									</thead>
-									<tbody>
-										{#each division.teams as row (row.team.id)}
-											{@const playoff = row.seed !== null && row.seed <= 7}
-											<tr
-												style:--team={row.team.color}
-												class="border-b border-border transition-colors last:border-0 hover:bg-[color-mix(in_oklab,var(--team)_14%,transparent)] [&>td]:px-1 [&>td]:text-right [&>td]:stat @min-[30rem]:[&>td]:px-1.5 @min-[54rem]:[&>td]:px-2 [&>td:last-child]:pr-2.5 @min-[30rem]:[&>td:last-child]:pr-4"
+										{/each}
+									</tr>
+								</thead>
+								<tbody>
+									{#each division.teams as row (row.team.id)}
+										{@const playoff = row.seed !== null && row.seed <= 7}
+										<tr
+											style:--team={row.team.color}
+											class="group/row border-b border-border transition-colors last:border-0 hover:bg-[color-mix(in_oklab,var(--team)_14%,transparent)] [&>td]:px-1.5 [&>td]:text-right [&>td]:stat @min-[54rem]:[&>td]:px-2 [&>td:last-child]:pr-4"
+										>
+											<!-- A pinned cell covers the row's hover tint, so it takes the tint itself. -->
+											<td
+												class={cn(
+													'p-0!',
+													pinned,
+													'transition-colors group-hover/row:group-data-scrolled/scroller:bg-[color-mix(in_oklab,var(--team)_14%,color-mix(in_oklab,var(--conference)_4.5%,var(--background)))]'
+												)}
 											>
-												<td class="p-0!">
-													<a
-														href={resolve('/teams/[id=id]', { id: row.team.id })}
-														class="flex min-w-0 items-center gap-1.5 px-2.5 py-2 font-sans -outline-offset-2 hover:underline @min-[30rem]:px-3 @min-[54rem]:gap-2.5 @min-[54rem]:px-4"
+												<a
+													href={resolve('/teams/[id=id]', { id: row.team.id })}
+													class="flex min-w-0 items-center gap-1.5 px-2.5 py-2 font-sans -outline-offset-2 hover:underline @min-[30rem]:px-3 @min-[54rem]:gap-2.5 @min-[54rem]:px-4"
+												>
+													<TeamLogo team={row.team} class="size-6 shrink-0" />
+													<!-- The full name where there's room for it, the nickname in narrower tables, the abbreviation on phones. -->
+													<span class="hidden truncate @min-[55rem]:inline">{row.team.name}</span>
+													<span class="hidden truncate @min-[30rem]:inline @min-[55rem]:hidden"
+														>{row.team.nickname}</span
 													>
-														<TeamLogo team={row.team} class="size-6 shrink-0" />
-														<!-- The full name where there's room for it, the nickname in narrower tables, the abbreviation on phones. -->
-														<span class="hidden truncate @min-[55rem]:inline">{row.team.name}</span>
-														<span class="hidden truncate @min-[30rem]:inline @min-[55rem]:hidden"
-															>{row.team.nickname}</span
-														>
-														<span class="@min-[30rem]:hidden">{row.team.abbreviation}</span>
-														<!-- Past phone widths every seed reserves the playoff chip's padding, so a team moving into the
+													<span class="@min-[30rem]:hidden">{row.team.abbreviation}</span>
+													<!-- Past phone widths every seed reserves the playoff chip's padding, so a team moving into the
 													     playoffs (a one-digit seed) never needs more room than its row already has. Phones skip that
 													     for lack of room. -->
-														{#if row.seed}
-															<span
-																title={playoff ? `Playoff seed ${row.seed}` : `Seed ${row.seed}`}
-																class={cn(
-																	'shrink-0 stat text-xs',
-																	playoff
-																		? 'rounded bg-turf/15 px-1.5 text-turf'
-																		: 'text-muted-foreground @min-[30rem]:px-1.5'
-																)}
-															>
-																{row.seed}
-															</span>
-														{/if}
-													</a>
-												</td>
-												<td>{row.wins}</td>
-												<td>{row.losses}</td>
-												<td>{row.ties}</td>
-												<td>{row.pct}</td>
-												<td class={points}>{row.pointsFor}</td>
-												<td class={points}>{row.pointsAgainst}</td>
-												<td class={cn(row.diff > 0 && 'text-turf', row.diff < 0 && 'text-flag')}>
-													{signed(row.diff)}
-												</td>
-												<td class={splits}>{row.home}</td>
-												<td class={splits}>{row.road}</td>
-												<td class={splits}>{row.division}</td>
-												<td>{row.streak}</td>
-											</tr>
-										{/each}
-									</tbody>
-								</table>
-							</div>
+													{#if row.seed}
+														<span
+															title={playoff ? `Playoff seed ${row.seed}` : `Seed ${row.seed}`}
+															class={cn(
+																'shrink-0 stat text-xs',
+																playoff
+																	? 'rounded bg-turf/15 px-1.5 text-turf'
+																	: 'text-muted-foreground @min-[30rem]:px-1.5'
+															)}
+														>
+															{row.seed}
+														</span>
+													{/if}
+												</a>
+											</td>
+											<td>{row.wins}</td>
+											<td>{row.losses}</td>
+											<td>{row.ties}</td>
+											<td>{row.pct}</td>
+											<td>{row.pointsFor}</td>
+											<td>{row.pointsAgainst}</td>
+											<td class={cn(row.diff > 0 && 'text-turf', row.diff < 0 && 'text-flag')}>
+												{signed(row.diff)}
+											</td>
+											<td>{row.home}</td>
+											<td>{row.road}</td>
+											<td>{row.division}</td>
+											<td>{row.streak}</td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
 						</div>
-					</div>
-				{/each}
+					{/each}
+				</div>
 			</div>
 		</section>
 	{/each}
