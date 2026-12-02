@@ -156,7 +156,7 @@
 												class={cn(
 													'p-0!',
 													pinned,
-													'transition-colors group-hover/row:group-data-scrolled/scroller:bg-[color-mix(in_oklab,var(--team)_14%,color-mix(in_oklab,var(--conference)_4.5%,var(--background)))]'
+													'group-hover/row:group-data-scrolled/scroller:bg-[color-mix(in_oklab,var(--team)_14%,color-mix(in_oklab,var(--conference)_4.5%,var(--background)))]'
 												)}
 											>
 												<a
