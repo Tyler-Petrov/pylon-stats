@@ -24,6 +24,7 @@ import type {
 	StatTable,
 	Team,
 	TeamDetail,
+	TeamStat,
 	TeamStats
 } from '#lib/types.js';
 
@@ -147,14 +148,23 @@ function teamColor(color?: string, alternate?: string) {
 /** ESPN serves a version of every logo drawn for dark backgrounds; the plain ones lose dark marks (Giants, Jets). */
 const darkLogo = (href: string) => href.replace('/teamlogos/nfl/500/', '/teamlogos/nfl/500-dark/');
 
+/** A team's colours as it wears them, dark or not. Without them, it's in the colour the page uses for it. */
+function uniform(color: string | undefined, alternate: string | undefined, fallback: string) {
+	const hex = (value?: string) => (value && /^[0-9a-f]{6}$/i.test(value) ? `#${value}` : null);
+	const main = hex(color) ?? fallback;
+	return { main, trim: hex(alternate) ?? (main === '#ffffff' ? '#1a1d1b' : '#ffffff') };
+}
+
 function mapTeam(t: Json): Team {
+	const color = teamColor(t.color, t.alternateColor);
 	return {
 		id: String(t.id),
 		abbreviation: t.abbreviation,
 		name: t.displayName,
 		location: t.location,
 		nickname: t.name ?? t.nickname,
-		color: teamColor(t.color, t.alternateColor),
+		color,
+		uniform: uniform(t.color, t.alternateColor, color),
 		logo: darkLogo(t.logos?.[0]?.href ?? t.logo ?? '')
 	};
 }
@@ -349,19 +359,81 @@ const TEAM_STAT_LABELS: Record<string, string> = {
 	rushingYardsPerGameAllowed: 'Rushing yards allowed'
 };
 
-/** Stats that break down the one above them, as ESPN lays out its own box score. */
-const TEAM_SUB_STATS = new Set([
-	'firstDownsPassing',
-	'firstDownsRushing',
-	'firstDownsPenalty',
-	'completionAttempts',
-	'yardsPerPass',
-	'interceptions',
-	'sacksYardsLost',
-	'rushingAttempts',
-	'yardsPerRushAttempt',
-	'fumblesLost'
-]);
+/**
+ * How to set the two teams' numbers side by side: which way is better (more, unless it says fewer; `null` where
+ * neither is, like drives), and how to read them (`rate` for "2-11" or "16/29", `second` for the yards in
+ * "5-45"). Anything not here: more is better, read as it comes.
+ */
+type Lead = { better?: 'fewer' | null; read?: 'rate' | 'second' };
+const TEAM_STAT_LEADS: Record<string, Lead> = {
+	thirdDownEff: { read: 'rate' },
+	fourthDownEff: { read: 'rate' },
+	redZoneAttempts: { read: 'rate' },
+	completionAttempts: { read: 'rate' },
+	totalPenaltiesYards: { better: 'fewer', read: 'second' },
+	sacksYardsLost: { better: 'fewer', read: 'second' },
+	turnovers: { better: 'fewer' },
+	fumblesLost: { better: 'fewer' },
+	interceptions: { better: 'fewer' },
+	totalDrives: { better: null },
+	totalOffensivePlays: { better: null },
+	rushingAttempts: { better: null },
+	totalPointsPerGameAllowed: { better: 'fewer' },
+	yardsPerGameAllowed: { better: 'fewer' },
+	passingYardsPerGameAllowed: { better: 'fewer' },
+	rushingYardsPerGameAllowed: { better: 'fewer' }
+};
+/** The handful that tell the game at a glance, first and in this order. The rest follow in ESPN's. */
+const TEAM_STAT_GLANCE = [
+	'totalYards',
+	'firstDowns',
+	'thirdDownEff',
+	'turnovers',
+	'totalPenaltiesYards',
+	'possessionTime',
+	// Before kickoff.
+	'totalPointsPerGame',
+	'totalPointsPerGameAllowed',
+	'yardsPerGame',
+	'yardsPerGameAllowed',
+	'passingYardsPerGame',
+	'rushingYardsPerGame'
+];
+/** A stat that goes with a category of the box score, under its own label there. */
+const TEAM_STAT_CATEGORY: Record<string, [category: string, label: string]> = {
+	netPassingYards: ['passing', 'Yards'],
+	completionAttempts: ['passing', 'Comp / att'],
+	yardsPerPass: ['passing', 'Yards / pass'],
+	sacksYardsLost: ['passing', 'Sacked – yards'],
+	interceptions: ['passing', 'Intercepted'],
+	firstDownsPassing: ['passing', 'First downs'],
+	rushingYards: ['rushing', 'Yards'],
+	rushingAttempts: ['rushing', 'Attempts'],
+	yardsPerRushAttempt: ['rushing', 'Yards / rush'],
+	firstDownsRushing: ['rushing', 'First downs']
+};
+/** With the rest, where "Penalty" alone would say nothing. */
+const TEAM_STAT_MORE_LABELS: Record<string, string> = {
+	firstDownsPenalty: 'First downs by penalty'
+};
+
+/** A stat as a number to set the two teams side by side: "2-11" as a rate, "28:15" in seconds. */
+function leadValue(display: string, read: Lead['read']) {
+	const time = /^(\d+):(\d+)$/.exec(display);
+	if (time) return Number(time[1]) * 60 + Number(time[2]);
+	const pair = /^(\d+)[-/](\d+)$/.exec(display);
+	if (pair && read === 'rate') return Number(pair[2]) ? Number(pair[1]) / Number(pair[2]) : 0;
+	if (pair) return Number(pair[read === 'second' ? 2 : 1]);
+	const value = parseFloat(display);
+	return Number.isFinite(value) ? value : null;
+}
+
+/** Both teams' numbers for a stat, and how they compare, for the bars. */
+function teamStat(name: string, label: string, away: string, home: string): TeamStat {
+	const { better = 'more', read } = TEAM_STAT_LEADS[name] ?? {};
+	const [a, h] = [away, home].map((value) => leadValue(value, read));
+	return { label, away, home, lead: a == null || h == null ? null : { away: a, home: h, better } };
+}
 
 const BOX_SCORE_NAMES: Record<string, string> = {
 	passing: 'Passing',
@@ -444,6 +516,7 @@ function touchdowns(tables: Json[]): BoxScoreTable | null {
 		.sort((a, b) => total(b.counts) - total(a.counts) || b.counts[0] - a.counts[0]);
 	const line = (counts: number[]) => [...counts, total(counts)].map(String);
 	return {
+		key: 'touchdowns',
 		name: 'Touchdowns',
 		labels: [...kinds, { short: 'TD', long: 'Touchdowns scored' }].map(({ short, long }) => ({
 			short,
@@ -454,8 +527,51 @@ function touchdowns(tables: Json[]): BoxScoreTable | null {
 	};
 }
 
+/** A game's team stats, put where the page shows them (`TEAM_STAT_GLANCE`, `TEAM_STAT_CATEGORY`). */
+function teamStatsOf(
+	state: GameState,
+	awayStats: Json[],
+	homeStats: Json[],
+	boxScore: { tables: BoxScoreTable[] }[]
+): GameDetail['teamStats'] {
+	// A category's numbers go with it only if both teams have it, or they'd go missing for the one that hasn't.
+	const shared = (key: string) =>
+		boxScore.length === 2 &&
+		boxScore.every((side) => side.tables.some((t) => t.key === key && t.rows.length));
+	// ESPN lists interceptions twice, under passing and again under turnovers.
+	const stats = awayStats
+		.filter((s, i, all) => all.findIndex((t) => t.name === s.name) === i)
+		.map((s) => ({
+			name: s.name as string,
+			label: (TEAM_STAT_LABELS[s.name] ?? s.label) as string,
+			away: s.displayValue as string,
+			home: (homeStats.find((t) => t.name === s.name)?.displayValue ?? '—') as string
+		}));
+	const byCategory: Record<string, TeamStat[]> = {};
+	for (const [name, [category, label]] of Object.entries(TEAM_STAT_CATEGORY)) {
+		const stat = stats.find((s) => s.name === name);
+		if (stat && shared(category))
+			(byCategory[category] ??= []).push(teamStat(name, label, stat.away, stat.home));
+	}
+	const glance = (name: string) => {
+		const at = TEAM_STAT_GLANCE.indexOf(name);
+		return at === -1 ? TEAM_STAT_GLANCE.length : at;
+	};
+	return {
+		title: state === 'pre' ? 'Season averages' : 'Team stats',
+		rows: stats
+			.filter(({ name }) => !shared(TEAM_STAT_CATEGORY[name]?.[0] ?? ''))
+			.sort((a, b) => glance(a.name) - glance(b.name))
+			.map(({ name, label, away, home }) =>
+				teamStat(name, TEAM_STAT_MORE_LABELS[name] ?? label, away, home)
+			),
+		byCategory
+	};
+}
+
 function mapBoxScoreTable(c: Json): BoxScoreTable {
 	return {
+		key: c.name,
 		name: BOX_SCORE_NAMES[c.name] ?? c.text ?? c.name,
 		labels: (c.labels ?? []).map((short: string, i: number) => ({
 			short,
@@ -539,18 +655,7 @@ export async function game(id: string): Promise<GameDetail> {
 	return {
 		...base,
 		name: `${base.away.team.name} at ${base.home.team.name}`,
-		teamStats: {
-			title: base.state === 'pre' ? 'Season averages' : 'Team stats',
-			rows: awayStats
-				// ESPN lists interceptions twice, under passing and again under turnovers.
-				.filter((s, i, all) => all.findIndex((t) => t.name === s.name) === i)
-				.map((s) => ({
-					label: TEAM_STAT_LABELS[s.name] ?? s.label,
-					away: s.displayValue,
-					home: homeStats.find((t) => t.name === s.name)?.displayValue ?? '—',
-					sub: TEAM_SUB_STATS.has(s.name)
-				}))
-		},
+		teamStats: teamStatsOf(base.state, awayStats, homeStats, boxScore),
 		boxScore,
 		scoring: (data.scoringPlays ?? []).flatMap((p: Json) => {
 			const team = teamsById.get(String(p.team?.id));

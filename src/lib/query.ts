@@ -21,34 +21,33 @@ export function leadersOf(url: Address) {
 	};
 }
 
-/** A game page's tabs. */
-export type GameTab = 'box' | 'plays' | 'stats' | 'scoring';
+/** A game page's tabs: the numbers, and the game drive by drive. */
+export type GameTab = 'stats' | 'drives';
 
 /**
- * The tabs a game has something in, in the order the page shows them, each with a shorter name for a phone. Before
- * kickoff that's only the season averages. The plays come from the drives, not the box score, so a game ESPN has
- * no box score for can still have them.
+ * The tabs a game has something in, in the order the page shows them. Before kickoff that's only the stats, as
+ * season averages. The drives don't come from the box score, so a game ESPN has no box score for still has them.
  */
 export function gameTabs(game: GameDetail) {
-	const on = game.state !== 'pre';
 	return (
 		[
-			{ key: 'box', label: 'Box score', short: 'Box score', shown: game.boxScore.length > 0 },
-			{ key: 'plays', label: 'Play-by-play', short: 'Plays', shown: on },
 			{
 				key: 'stats',
-				label: game.teamStats.title,
-				short: on ? 'Team stats' : 'Averages',
-				shown: game.teamStats.rows.length > 0
+				label: 'Stats',
+				shown: game.boxScore.length > 0 || game.teamStats.rows.length > 0
 			},
-			{ key: 'scoring', label: 'Scoring', short: 'Scoring', shown: on }
-		] satisfies { key: GameTab; label: string; short: string; shown: boolean }[]
+			{ key: 'drives', label: 'Drives', shown: game.state !== 'pre' }
+		] satisfies { key: GameTab; label: string; shown: boolean }[]
 	).filter((tab) => tab.shown);
 }
 
-/** The tab a game page's address asks for, `?tab=plays`. Without one, or one the game hasn't got, its first. */
+/** What each tab was called when a game had four, so a link from then opens the tab that took it in. */
+const OLD_TABS: Record<string, GameTab> = { box: 'stats', plays: 'drives', scoring: 'drives' };
+
+/** The tab a game page's address asks for, `?tab=drives`. Without one, or one the game hasn't got, its first. */
 export function gameTabOf(game: GameDetail, url: Address): GameTab | undefined {
 	const tabs = gameTabs(game);
-	const asked = url.searchParams.get('tab');
+	const param = url.searchParams.get('tab');
+	const asked = (param && OLD_TABS[param]) || param;
 	return (tabs.find(({ key }) => key === asked) ?? tabs[0])?.key;
 }
