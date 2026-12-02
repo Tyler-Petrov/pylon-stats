@@ -40,6 +40,13 @@
 	const pinned = 'pinned sticky left-0 z-10';
 </script>
 
+<!-- A record ("9-7-1") with its wins in green, losses in red and ties left white. -->
+{#snippet colored(value: string)}
+	{#each value.split('-') as part, i (i)}{#if i}-{/if}<span
+			class={cn(i === 0 && 'text-turf', i === 1 && 'text-flag')}>{part}</span
+		>{/each}
+{/snippet}
+
 <PageHeader
 	title="Standings"
 	description={season.picked
@@ -174,16 +181,16 @@
 														{/if}
 													</a>
 												</td>
-												<td>{record(row)}</td>
+												<td>{@render colored(record(row))}</td>
 												<td>{row.pct}</td>
 												<td>{row.pointsFor}</td>
 												<td>{row.pointsAgainst}</td>
 												<td class={cn(row.diff > 0 && 'text-turf', row.diff < 0 && 'text-flag')}>
 													{signed(row.diff)}
 												</td>
-												<td>{row.home}</td>
-												<td>{row.road}</td>
-												<td>{row.division}</td>
+												<td>{@render colored(row.home)}</td>
+												<td>{@render colored(row.road)}</td>
+												<td>{@render colored(row.division)}</td>
 												<td
 													class={cn(
 														row.streak.startsWith('W') && 'text-turf',
