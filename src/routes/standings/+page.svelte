@@ -106,17 +106,20 @@
 			<!-- Its width is the width the tables have to show in; the grid inside is as wide as they need. -->
 			<div class="@container">
 				<!-- While the tables don't fit, the stats fade out at the right edge, and 1rem of padding past the last
-				     column (the fade's width) means they're all clear of it once scrolled to the end. -->
+				     column (the fade's width) means they're all clear of it once scrolled to the end. No overscroll
+				     effect at either end: Android's stretch there holds on to a swipe back. -->
 				<div
-					class="overflow-x-auto overscroll-x-contain mask-[linear-gradient(to_left,transparent,black_1rem)] pr-4 @min-[41rem]:mask-none @min-[41rem]:pr-0"
+					class="overflow-x-auto overscroll-x-none mask-[linear-gradient(to_left,transparent,black_1rem)] pr-4 @min-[41rem]:mask-none @min-[41rem]:pr-0"
 				>
 					<div class="grid min-w-[36.5rem] gap-8 md:gap-10 @min-[30rem]:min-w-[39.75rem]">
 						{#each conference.divisions as division (division.name)}
 							<div class="relative min-w-0">
-								<!-- Blurs the shield behind the table so its rows stay legible, fading out above the division name. -->
+								<!-- Blurs the shield behind the table so its rows stay legible, fading out above the division name. Only
+								     where the tables fit: a blur under scrolling tables is redrawn every frame, and the scroller's
+								     fade (its mask) keeps it from reaching the shield anyway. -->
 								<div
 									aria-hidden="true"
-									class="pointer-events-none absolute inset-0 bg-background/25 mask-[linear-gradient(to_bottom,transparent,black_2.5rem)] backdrop-blur-md"
+									class="pointer-events-none absolute inset-0 bg-background/25 mask-[linear-gradient(to_bottom,transparent,black_2.5rem)] @min-[41rem]:backdrop-blur-md"
 								></div>
 								<table class="relative w-full table-fixed text-sm">
 									<thead>
@@ -214,8 +217,7 @@
 
 <style>
 	/* A pinned cell's background: the section's colour under the tables' blur, fading out over its last 1rem so
-	   the stats passing under it fade into it. It comes in over the first 1rem of scrolling, so at rest the
-	   cell shows the conference's wash like the rest of its row; with nothing to scroll it never shows. */
+	   the stats passing under it fade into it. Plain, not animated, so scrolling only moves layers. */
 	.pinned::before {
 		--pin: color-mix(in oklab, var(--conference) 4.5%, var(--background));
 		content: '';
@@ -224,10 +226,6 @@
 		z-index: -1;
 		pointer-events: none;
 		background: linear-gradient(to right, var(--pin) calc(100% - 1rem), transparent);
-		opacity: 0;
-		animation: pin linear both;
-		animation-timeline: scroll(nearest inline);
-		animation-range: 0 1rem;
 	}
 
 	/* The row's hover tint is under the cell, so the cell takes it itself. */
@@ -239,17 +237,10 @@
 		);
 	}
 
-	/* Where scroll timelines aren't supported the animation just ends at once, so the background shows from the
-	   start; at least keep it off tables that fit. */
+	/* Tables that fit don't scroll, so nothing passes under the team column. */
 	@container (min-width: 41rem) {
 		.pinned::before {
 			display: none;
-		}
-	}
-
-	@keyframes pin {
-		to {
-			opacity: 1;
 		}
 	}
 </style>
