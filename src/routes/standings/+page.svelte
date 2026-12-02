@@ -52,11 +52,10 @@
 	function trackEdges(name: string): Attachment<HTMLElement> {
 		return (scroller) => {
 			const update = () => {
-				const left = scroller.scrollLeft;
-				edges[name] = {
-					start: left > 0,
-					end: left + scroller.clientWidth < scroller.scrollWidth - 1
-				};
+				const start = scroller.scrollLeft > 0;
+				const end = scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 1;
+				// Only when one flips, so scrolling doesn't touch the page's state on every frame.
+				if (edges[name]?.start !== start || edges[name]?.end !== end) edges[name] = { start, end };
 			};
 			update();
 			const observer = new ResizeObserver(update);
