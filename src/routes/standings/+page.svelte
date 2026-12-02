@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { getStandings } from '#lib/nfl.remote.js';
-	import { signed } from '#lib/format.js';
+	import { record, signed } from '#lib/format.js';
 	import { fadeIn } from '#lib/motion.js';
 	import { cn } from '#lib/utils.js';
 	import PageHeader from '#lib/components/page-header.svelte';
@@ -21,20 +21,17 @@
 	   window, since the sidebar takes a share of it on larger screens: under 30rem a team is its abbreviation,
 	   then its nickname, and from 55rem its full name. Every division's table gets the same widths
 	   (`table-fixed`), so the columns line up down the page and the team column takes what's left. */
-	const narrow = 'w-8 @min-[54rem]:w-9';
 	const medium = 'w-12 @min-[54rem]:w-14';
-	const record = 'w-14 @min-[54rem]:w-18';
+	const split = 'w-14 @min-[54rem]:w-18';
 	const columns = [
-		{ label: 'W', title: 'Wins', width: narrow },
-		{ label: 'L', title: 'Losses', width: narrow },
-		{ label: 'T', title: 'Ties', width: narrow },
+		{ label: 'REC', title: 'Record', width: 'w-16 @min-[54rem]:w-20' },
 		{ label: 'PCT', title: 'Win percentage', width: medium },
 		{ label: 'PF', title: 'Points for', width: 'w-11 @min-[54rem]:w-14' },
 		{ label: 'PA', title: 'Points against', width: 'w-11 @min-[54rem]:w-14' },
 		{ label: 'DIFF', title: 'Point differential', width: medium },
-		{ label: 'HOME', title: 'Home record', width: record },
-		{ label: 'AWAY', title: 'Road record', width: record },
-		{ label: 'DIV', title: 'Division record', width: record },
+		{ label: 'HOME', title: 'Home record', width: split },
+		{ label: 'AWAY', title: 'Road record', width: split },
+		{ label: 'DIV', title: 'Division record', width: split },
 		{ label: 'STRK', title: 'Streak', width: 'w-12 @min-[54rem]:w-16' }
 	];
 
@@ -104,9 +101,9 @@
 				<!-- While the tables don't fit, the stats fade out at the right edge, and 1rem of padding past the last
 				     column (the fade's width) means they're all clear of it once scrolled to the end. -->
 				<div
-					class="overflow-x-auto overscroll-x-contain mask-[linear-gradient(to_left,transparent,black_1rem)] pr-4 @min-[43rem]:mask-none @min-[43rem]:pr-0"
+					class="overflow-x-auto overscroll-x-contain mask-[linear-gradient(to_left,transparent,black_1rem)] pr-4 @min-[41rem]:mask-none @min-[41rem]:pr-0"
 				>
-					<div class="grid min-w-[38.5rem] gap-8 md:gap-10 @min-[30rem]:min-w-[41.75rem]">
+					<div class="grid min-w-[36.5rem] gap-8 md:gap-10 @min-[30rem]:min-w-[39.75rem]">
 						{#each conference.divisions as division (division.name)}
 							<div class="relative min-w-0">
 								<!-- Blurs the shield behind the table so its rows stay legible, fading out above the division name. -->
@@ -177,9 +174,7 @@
 														{/if}
 													</a>
 												</td>
-												<td>{row.wins}</td>
-												<td>{row.losses}</td>
-												<td>{row.ties}</td>
+												<td>{record(row)}</td>
 												<td>{row.pct}</td>
 												<td>{row.pointsFor}</td>
 												<td>{row.pointsAgainst}</td>
@@ -189,7 +184,14 @@
 												<td>{row.home}</td>
 												<td>{row.road}</td>
 												<td>{row.division}</td>
-												<td>{row.streak}</td>
+												<td
+													class={cn(
+														row.streak.startsWith('W') && 'text-turf',
+														row.streak.startsWith('L') && 'text-flag'
+													)}
+												>
+													{row.streak}
+												</td>
 											</tr>
 										{/each}
 									</tbody>
@@ -232,7 +234,7 @@
 
 	/* Where scroll timelines aren't supported the animation just ends at once, so the background shows from the
 	   start; at least keep it off tables that fit. */
-	@container (min-width: 43rem) {
+	@container (min-width: 41rem) {
 		.pinned::before {
 			display: none;
 		}
