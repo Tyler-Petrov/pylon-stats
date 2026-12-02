@@ -1,5 +1,4 @@
 <script lang="ts">
-	import type { Attachment } from 'svelte/attachments';
 	import { resolve } from '$app/paths';
 	import { getStandings } from '#lib/nfl.remote.js';
 	import { signed } from '#lib/format.js';
@@ -39,35 +38,9 @@
 		{ label: 'STRK', title: 'Streak', width: 'w-12 @min-[54rem]:w-16' }
 	];
 
-	/* The team column stays put while the stats scroll under it. Once the tables have moved it takes a solid
-	   background (the section's colour under the tables' blur) and casts a shadow (a gradient: table cells don't
-	   draw box-shadow) over the stats passing under it, so at rest it shows the conference's wash behind it like the rest of the row. */
-	const pinned =
-		'sticky left-0 z-10 group-data-scrolled/scroller:bg-[color-mix(in_oklab,var(--conference)_4.5%,var(--background))] after:pointer-events-none after:absolute after:inset-y-0 after:left-full after:w-5 after:bg-linear-to-r after:from-black/50 after:to-transparent after:opacity-0 group-data-scrolled/scroller:after:opacity-100';
-
-	/** For each conference, whether its tables have scrolled from their start and whether there's more to the right. */
-	const edges: Record<string, { start: boolean; end: boolean }> = $state({});
-
-	/** Keeps a conference's `edges` up to date as its tables scroll or change size. */
-	function trackEdges(name: string): Attachment<HTMLElement> {
-		return (scroller) => {
-			const update = () => {
-				const start = scroller.scrollLeft > 0;
-				const end = scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 1;
-				// Only when one flips, so scrolling doesn't touch the page's state on every frame.
-				if (edges[name]?.start !== start || edges[name]?.end !== end) edges[name] = { start, end };
-			};
-			update();
-			const observer = new ResizeObserver(update);
-			observer.observe(scroller);
-			if (scroller.firstElementChild) observer.observe(scroller.firstElementChild);
-			scroller.addEventListener('scroll', update, { passive: true });
-			return () => {
-				observer.disconnect();
-				scroller.removeEventListener('scroll', update);
-			};
-		};
-	}
+	/* The team column stays put while the stats scroll under it (`.pinned` below). Its last 1rem of right padding
+	   is where they fade into it. */
+	const pinned = 'pinned sticky left-0 z-10';
 </script>
 
 <PageHeader
@@ -126,12 +99,12 @@
 				</h2>
 			</header>
 
-			<div class="relative">
-				<!-- Its own width is the width the tables have to show in; the grid inside is as wide as they need. -->
+			<!-- Its width is the width the tables have to show in; the grid inside is as wide as they need. -->
+			<div class="@container">
+				<!-- While the tables don't fit, the stats fade out at the right edge, and 1rem of padding past the last
+				     column (the fade's width) means they're all clear of it once scrolled to the end. -->
 				<div
-					data-scrolled={edges[conference.name]?.start || undefined}
-					{@attach trackEdges(conference.name)}
-					class="group/scroller @container overflow-x-auto overscroll-x-contain"
+					class="overflow-x-auto overscroll-x-contain mask-[linear-gradient(to_left,transparent,black_1rem)] pr-4 @min-[43rem]:mask-none @min-[43rem]:pr-0"
 				>
 					<div class="grid min-w-[38.5rem] gap-8 md:gap-10 @min-[30rem]:min-w-[41.75rem]">
 						{#each conference.divisions as division (division.name)}
@@ -148,7 +121,7 @@
 										>
 											<th
 												class={cn(
-													'px-2.5 py-2 text-left font-display text-lg font-bold text-foreground @min-[30rem]:px-3 @min-[54rem]:px-4',
+													'py-2 pr-4 pl-2.5 text-left font-display text-lg font-bold text-foreground @min-[30rem]:pl-3 @min-[54rem]:pl-4',
 													pinned
 												)}
 											>
@@ -172,19 +145,12 @@
 											{@const playoff = row.seed !== null && row.seed <= 7}
 											<tr
 												style:--team={row.team.color}
-												class="group/row border-b border-border transition-colors last:border-0 hover:bg-[color-mix(in_oklab,var(--team)_14%,transparent)] [&>td]:px-1.5 [&>td]:text-right [&>td]:stat @min-[54rem]:[&>td]:px-2 [&>td:last-child]:pr-4"
+												class="border-b border-border transition-colors last:border-0 hover:bg-[color-mix(in_oklab,var(--team)_14%,transparent)] [&>td]:px-1.5 [&>td]:text-right [&>td]:stat @min-[54rem]:[&>td]:px-2 [&>td:last-child]:pr-4"
 											>
-												<!-- A pinned cell covers the row's hover tint, so it takes the tint itself. -->
-												<td
-													class={cn(
-														'p-0!',
-														pinned,
-														'group-hover/row:group-data-scrolled/scroller:bg-[color-mix(in_oklab,var(--team)_14%,color-mix(in_oklab,var(--conference)_4.5%,var(--background)))]'
-													)}
-												>
+												<td class={cn('p-0!', pinned)}>
 													<a
 														href={resolve('/teams/[id=id]', { id: row.team.id })}
-														class="flex min-w-0 items-center gap-1.5 px-2.5 py-2 font-sans -outline-offset-2 hover:underline @min-[30rem]:px-3 @min-[54rem]:gap-2.5 @min-[54rem]:px-4"
+														class="flex min-w-0 items-center gap-1.5 py-2 pr-4 pl-2.5 font-sans -outline-offset-2 hover:underline @min-[30rem]:pl-3 @min-[54rem]:gap-2.5 @min-[54rem]:pl-4"
 													>
 														<TeamLogo team={row.team} class="size-6 shrink-0" />
 														<!-- The full name where there's room for it, the nickname in narrower tables, the abbreviation on phones. -->
@@ -232,15 +198,41 @@
 						{/each}
 					</div>
 				</div>
-				<!-- An inset shadow on the right edge while there's more to scroll to, so the stats don't just stop. -->
-				<div
-					aria-hidden="true"
-					class={cn(
-						'pointer-events-none absolute inset-y-0 right-0 z-20 w-5 bg-linear-to-l from-black/50 to-transparent transition-opacity',
-						!edges[conference.name]?.end && 'opacity-0'
-					)}
-				></div>
 			</div>
 		</section>
 	{/each}
 </div>
+
+<style>
+	/* A pinned cell's background: the section's colour under the tables' blur, fading out over its last 1rem so
+	   the stats passing under it fade into it. It comes in over the first 1rem of scrolling, so at rest the
+	   cell shows the conference's wash like the rest of its row; with nothing to scroll it never shows. */
+	.pinned::before {
+		--pin: color-mix(in oklab, var(--conference) 4.5%, var(--background));
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		pointer-events: none;
+		background: linear-gradient(to right, var(--pin) calc(100% - 1rem), transparent);
+		opacity: 0;
+		animation: pin linear both;
+		animation-timeline: scroll(nearest inline);
+		animation-range: 0 1rem;
+	}
+
+	/* The row's hover tint is under the cell, so the cell takes it itself. */
+	tr:hover > .pinned::before {
+		--pin: color-mix(
+			in oklab,
+			var(--team) 14%,
+			color-mix(in oklab, var(--conference) 4.5%, var(--background))
+		);
+	}
+
+	@keyframes pin {
+		to {
+			opacity: 1;
+		}
+	}
+</style>
