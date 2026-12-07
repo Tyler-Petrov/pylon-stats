@@ -4,9 +4,12 @@
 	import { getPlays } from '#lib/nfl.remote.js';
 	import { period } from '#lib/format.js';
 	import { cn } from '#lib/utils.js';
+	import { duration } from '#lib/motion.js';
+	import { fade } from 'svelte/transition';
 	import TeamLogo from '#lib/components/team-logo.svelte';
+	import Scoring from '#lib/components/game/scoring.svelte';
 	import DriveChart, { charted, colorOf, tagOf } from '#lib/components/game/drive-chart.svelte';
-	import type { GameDetail } from '#lib/types.js';
+	import type { Drive, GameDetail } from '#lib/types.js';
 
 	let { game }: { game: GameDetail } = $props();
 
@@ -58,6 +61,21 @@
 		new Map(drives.flatMap((drive) => charted(drive).map((play) => [play.id, play] as const)))
 	);
 	let pointing = $state<string | null>(null);
+
+	/**
+	 * A drive that scored, as the game's scoring summary has it: the play, in its words ("Jahmyr Gibbs 3 Yd Rush
+	 * (Jake Bates Kick)"), and the side that scored, which isn't always the one with the ball: a pick-six, a
+	 * safety. Where the summary hasn't got the play, the drive's own words and score stand in.
+	 */
+	const summarized = $derived(new Map(game.scoring.map((play) => [play.id, play])));
+	function scoreOf(drive: Drive) {
+		if (!drive.scored) return null;
+		const play = drive.plays.find((p) => p.scoring);
+		const known = play && summarized.get(play.id);
+		const by = drive.score?.by;
+		const team = known?.team ?? (by ? game[by].team : drive.team);
+		return team ? { team, text: known?.text || play?.text } : null;
+	}
 </script>
 
 <section aria-labelledby="plays">
@@ -73,6 +91,7 @@
 				<!-- One drive: how it ended and the score after it. Open it for every play. -->
 				{@const open = chosen.get(drive.id) ?? drive.id === playing}
 				{@const defense = teams.find((team) => team.id !== drive.team?.id)}
+				{@const scored = scoreOf(drive)}
 				<details
 					{open}
 					ontoggle={(event) => toggled(drive.id, event.currentTarget.open)}
@@ -81,15 +100,33 @@
 					<summary
 						class="hover-row flex list-none items-center gap-3 py-2.5 [&::-webkit-details-marker]:hidden"
 					>
+						{#if scored}
+							<!-- A drive that scored is the scoring summary too: washed in the colour of the side that scored,
+							     its result in that colour, and the play that scored under it. -->
+							<span
+								aria-hidden="true"
+								in:fade={{ duration: duration(400) }}
+								class="absolute -inset-x-3 inset-y-0 -z-10 rounded-lg"
+								style:background="linear-gradient(90deg, color-mix(in oklab, {scored.team.color} 26%,
+								transparent), color-mix(in oklab, {scored.team.color} 4%, transparent))"
+							></span>
+						{/if}
 						{#if drive.team}
 							<TeamLogo team={drive.team} class="size-6" />
 						{:else}
 							<span class="size-6 shrink-0"></span>
 						{/if}
 						<span class="min-w-0 flex-1">
-							<span class={cn('font-semibold', drive.scored && 'text-pylon')}>
+							<!-- In the team's hue, lightened where it's too dark to read on the page (the Giants' navy). -->
+							<span
+								class="font-semibold transition-colors duration-400"
+								style:color={scored && `oklch(from ${scored.team.color} max(l, 0.72) c h)`}
+							>
 								{drive.result ?? (live ? 'In progress' : 'Drive')}
 							</span>
+							{#if scored?.text}
+								<span class="block text-foreground/85">{scored.text}</span>
+							{/if}
 							<span class="block truncate text-xs text-muted-foreground">{drive.summary}</span>
 						</span>
 						<!-- Away–home, like the header. A drive that scored picks out the side that did. -->
@@ -153,6 +190,12 @@
 			<p class="py-6 text-center text-muted-foreground">
 				{live ? 'No plays yet.' : 'ESPN has no play-by-play for this game.'}
 			</p>
+			<!-- Without drives, the scoring plays are still the game in brief. -->
+			{#if game.scoring.length}
+				<div class="mt-4">
+					<Scoring {game} />
+				</div>
+			{/if}
 		{/each}
 	</div>
 </section>
