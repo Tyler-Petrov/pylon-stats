@@ -13,7 +13,6 @@
 	import BackButton from '#lib/components/back-button.svelte';
 	import BoxScore from '#lib/components/game/box-score.svelte';
 	import Plays from '#lib/components/game/plays.svelte';
-	import Scoring from '#lib/components/game/scoring.svelte';
 	import Glance from '#lib/components/game/glance.svelte';
 	import type { GameSide } from '#lib/types.js';
 	import type { PageProps } from './$types';
@@ -328,40 +327,32 @@
 				</div>
 			{/if}
 		{:else if tab === 'drives'}
-			<!-- The scoring plays sum the game up, so they come first on a phone and sit beside the drives on a wide
-			     screen. -->
-			<div class="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
-				<div class="lg:sticky lg:top-6 lg:order-last lg:self-start">
-					<Scoring {game} />
-				</div>
-				<!-- The plays come with the page (see its load), so this boundary only catches a failure and leaves the
-				     rest of the page standing. Svelte 5.57 gets a pending snippet here wrong: while it's mounted, the
-				     tab strip's links keep their old state, even as the underline moves to the new tab. -->
-				<div class="min-w-0">
-					<svelte:boundary>
-						<Plays {game} />
+			<!-- The drives, each scoring one picked out in the colour of the side that scored. The plays come with the
+			     page (see its load), so this boundary only catches a failure and leaves the rest of the page
+			     standing. Svelte 5.57 gets a pending snippet here wrong: while it's mounted, the tab strip's links
+			     keep their old state, even as the underline moves to the new tab. -->
+			<svelte:boundary>
+				<Plays {game} />
 
-						{#snippet failed(error, reset)}
-							<div class="flex flex-col items-center gap-3 py-16 text-center">
-								<p class="text-muted-foreground">
-									Couldn't load the plays{error instanceof Error ? `: ${error.message}` : ''}
-								</p>
-								<!-- A query that failed stays failed until it's asked again. -->
-								<button
-									type="button"
-									class="text-pylon underline-offset-4 hover:underline"
-									onclick={() => {
-										getPlays(params.id).refresh();
-										reset();
-									}}
-								>
-									Try again
-								</button>
-							</div>
-						{/snippet}
-					</svelte:boundary>
-				</div>
-			</div>
+				{#snippet failed(error, reset)}
+					<div class="flex flex-col items-center gap-3 py-16 text-center">
+						<p class="text-muted-foreground">
+							Couldn't load the plays{error instanceof Error ? `: ${error.message}` : ''}
+						</p>
+						<!-- A query that failed stays failed until it's asked again. -->
+						<button
+							type="button"
+							class="text-pylon underline-offset-4 hover:underline"
+							onclick={() => {
+								getPlays(params.id).refresh();
+								reset();
+							}}
+						>
+							Try again
+						</button>
+					</div>
+				{/snippet}
+			</svelte:boundary>
 		{/if}
 
 		{#if game.state === 'pre'}

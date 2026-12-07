@@ -273,6 +273,8 @@ export type GameDetail = Game & {
 	/** Away team first. Each team's categories line up by name. Empty before kickoff. */
 	boxScore: { team: Team; tables: BoxScoreTable[] }[];
 	scoring: {
+		/** The same as the play's own, among the drives. */
+		id: string;
 		period: number;
 		clock: string;
 		team: Team;

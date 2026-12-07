@@ -662,6 +662,7 @@ export async function game(id: string): Promise<GameDetail> {
 			if (!team) return [];
 			return [
 				{
+					id: String(p.id),
 					period: p.period?.number ?? 0,
 					clock: p.clock?.displayValue ?? '',
 					team,
