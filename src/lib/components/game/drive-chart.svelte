@@ -227,8 +227,7 @@
 			const y = lane(i);
 			const x0 = play.path.from + 10;
 			const kick = play.path.kind === 'fieldGoal';
-			// Where the label goes: by the end of the play, on the side it went. A field goal's is by the posts. Near
-			// either end line it goes inside instead: past it is the edge of the chart.
+			const gain = gainOf(play.path);
 			const last = kick
 				? LENGTH
 				: play.path.kind === 'incomplete'
@@ -240,13 +239,20 @@
 				play.path.to + 10,
 				...(play.path.landed == null ? [] : [play.path.landed + 10])
 			];
+			// Where the label goes: past the end of the play, on the side it went. Near the far end line (or, going
+			// back, the near one) it would hang off the chart, so it turns inside: next to the end where there's room
+			// for it before the down chip, or else past the chip. A field goal's is by the posts, inside them.
+			const went = last >= x0 ? 1 : -1;
+			const turned = kick || (went > 0 ? last > 95 : last < 25);
+			const beside = turned && Math.abs(last - x0) < roomFor(gain);
 			return {
 				play,
 				n: tagOf(play),
-				gain: gainOf(play.path),
+				gain,
 				start: at(x0, y),
-				end: at(last, y),
-				ahead: last > 105 ? false : last < 15 ? true : last >= x0,
+				label: at(beside ? x0 : last, y),
+				ahead: turned ? went < 0 : went > 0,
+				beside,
 				shapes: shapes(play, y),
 				// The whole lane, for pointing at.
 				hit: `M${pt(at(Math.min(...ends) - 2, y))} L${pt(at(Math.max(...ends) + 1, y))}`,
@@ -277,6 +283,10 @@
 		at(-MARGIN, WIDTH + MARGIN)
 	];
 	const dimmed = (play: Charted) => mine && active !== play.id;
+	// What last pressed on the chart: a mouse points by hovering, anything else by tapping.
+	let pointer = 'mouse';
+	/** The yards of lane a label needs beside it, on the narrowest chart (a phone, where a yard across the far side is about 1.6 px). */
+	const roomFor = (gain: string | null) => (gain ? (gain.length * 6 + 22) / 1.6 : 0);
 	// Past a dozen plays the lanes are too close for every gain to fit beside its neighbours.
 	const crowded = $derived(plays.length > 12);
 </script>
@@ -337,7 +347,7 @@
 		{/each}
 
 		{#each drawn as { play, shapes: list, hit, hitWidth } (play.id)}
-			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 			<g
 				class="transition-opacity duration-150"
 				opacity={dimmed(play) ? 0.16 : 1}
@@ -347,9 +357,11 @@
 				onpointerleave={(event) => {
 					if (event.pointerType === 'mouse') active = null;
 				}}
-				onpointerdown={(event) => {
-					// A tap has no hover to leave: it picks a play until the next tap, which on it puts it down.
-					if (event.pointerType !== 'mouse') active = active === play.id ? null : play.id;
+				onpointerdown={(event) => (pointer = event.pointerType)}
+				onclick={() => {
+					// A tap has no hover to leave: it picks a play until the next tap, which on it puts it down. On the
+					// tap's click, not its touch, so a scroll that starts on a play doesn't pick it.
+					if (pointer !== 'mouse') active = active === play.id ? null : play.id;
 				}}
 			>
 				{#each list as s, j (j)}
@@ -404,7 +416,7 @@
 	<!-- Each play's down where it started and what it came to where it ended, kept the same size at any width.
 	     A phone, or a long drive, has room for the gain of only the play being pointed at. -->
 	<div aria-hidden="true" class="pointer-events-none absolute inset-0">
-		{#each drawn as { play, n, gain, start, end, ahead } (play.id)}
+		{#each drawn as { play, n, gain, start, label, ahead, beside } (play.id)}
 			{@const off = dimmed(play)}
 			{@const color = colorOf(play.path)}
 			<span
@@ -423,11 +435,17 @@
 				<span
 					class={cn(
 						'absolute -translate-y-1/2 rounded-[5px] bg-background/80 px-1 py-0.5 font-mono text-[9.5px] leading-none font-semibold whitespace-nowrap text-foreground backdrop-blur-sm transition-opacity duration-150 sm:text-[11px]',
-						ahead ? 'ml-2' : '-ml-2 -translate-x-full',
+						ahead
+							? beside
+								? 'ml-3'
+								: 'ml-2'
+							: beside
+								? '-ml-3 -translate-x-full'
+								: '-ml-2 -translate-x-full',
 						active !== play.id && (crowded ? 'opacity-0!' : 'max-sm:opacity-0!')
 					)}
-					style:left={left(end)}
-					style:top={top(end)}
+					style:left={left(label)}
+					style:top={top(label)}
 					style:opacity={off ? 0.16 : 1}>{gain}</span
 				>
 			{/if}
