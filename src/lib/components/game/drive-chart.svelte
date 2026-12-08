@@ -137,7 +137,7 @@
 		const x1 = play.path.to + 10;
 		const landed = play.path.landed == null ? null : play.path.landed + 10;
 		const color = colorOf(play.path);
-		const on = (x: number, h = 0, y = lane) => at(x, y, h);
+		const on = (x: number, y = lane) => at(x, y);
 		const start = on(x0);
 		const end = on(x1);
 		const w = (n: number) => yards(n, start.k);
@@ -147,9 +147,7 @@
 			const points: string[] = [];
 			for (let i = 0; i <= 24; i++) {
 				const t = i / 24;
-				points.push(
-					pt(on(x0 + (to - x0) * t, 0, lane - Math.min(1.3, bend * 0.2) * 4 * t * (1 - t)))
-				);
+				points.push(pt(on(x0 + (to - x0) * t, lane - Math.min(1.3, bend * 0.2) * 4 * t * (1 - t))));
 			}
 			out.push({ type: 'path', d: `M${points.join(' L')}`, color: c, width: w(0.34), dash });
 			return on(to);
@@ -202,7 +200,7 @@
 				// The crossbar, 18 ft 6 in wide, over the end line.
 				out.push({
 					type: 'posts',
-					d: `M${pt(on(LENGTH, 0, lane - 3.08))} L${pt(on(LENGTH, 0, lane + 3.08))}`,
+					d: `M${pt(on(LENGTH, lane - 3.08))} L${pt(on(LENGTH, lane + 3.08))}`,
 					width: w(0.3)
 				});
 				if (failed) out.push({ type: 'miss', ...posts, r: w(0.9), color: 'var(--flag)' });
@@ -228,23 +226,27 @@
 		plays.map((play, i) => {
 			const y = lane(i);
 			const x0 = play.path.from + 10;
+			const kick = play.path.kind === 'fieldGoal';
+			// Where the label goes: by the end of the play, on the side it went. A field goal's is by the posts. Near
+			// either end line it goes inside instead: past it is the edge of the chart.
+			const last = kick
+				? LENGTH
+				: play.path.kind === 'incomplete'
+					? (play.path.landed ?? play.path.from + 7) + 10
+					: play.path.to + 10;
 			const ends = [
 				x0,
+				last,
 				play.path.to + 10,
 				...(play.path.landed == null ? [] : [play.path.landed + 10])
 			];
-			// Where the label goes: by the end of the play, on the side it went.
-			const last =
-				play.path.kind === 'incomplete'
-					? (play.path.landed ?? play.path.from + 7) + 10
-					: play.path.to + 10;
 			return {
 				play,
 				n: tagOf(play),
 				gain: gainOf(play.path),
 				start: at(x0, y),
 				end: at(last, y),
-				ahead: last >= x0,
+				ahead: last > 105 ? false : last < 15 ? true : last >= x0,
 				shapes: shapes(play, y),
 				// The whole lane, for pointing at.
 				hit: `M${pt(at(Math.min(...ends) - 2, y))} L${pt(at(Math.max(...ends) + 1, y))}`,
@@ -339,8 +341,16 @@
 			<g
 				class="transition-opacity duration-150"
 				opacity={dimmed(play) ? 0.16 : 1}
-				onpointerenter={() => (active = play.id)}
-				onpointerleave={() => (active = null)}
+				onpointerenter={(event) => {
+					if (event.pointerType === 'mouse') active = play.id;
+				}}
+				onpointerleave={(event) => {
+					if (event.pointerType === 'mouse') active = null;
+				}}
+				onpointerdown={(event) => {
+					// A tap has no hover to leave: it picks a play until the next tap, which on it puts it down.
+					if (event.pointerType !== 'mouse') active = active === play.id ? null : play.id;
+				}}
 			>
 				{#each list as s, j (j)}
 					{#if s.type === 'path'}

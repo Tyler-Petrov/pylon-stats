@@ -2,8 +2,8 @@ import type { Team } from '#lib/types.js';
 
 /*
  * The field for the drive chart, in yards: `x` from the back of the drive's own end zone (0) to the back of the one
- * it's going for (120), `y` from the far sideline (0) to the near one (53⅓), `h` up off the grass. Past the lines,
- * MARGIN yards of dark apron.
+ * it's going for (120), `y` from the far sideline (0) to the near one (53⅓). Past the lines, MARGIN yards
+ * of dark apron.
  */
 export const LENGTH = 120;
 export const WIDTH = 160 / 3;
@@ -17,13 +17,12 @@ export const MARGIN = 3;
 const SCALE = 10;
 const A = 0.0042;
 const FORE = 0.8;
-const RISE = 0.6;
 const DEPTH = (FORE * SCALE) / A;
 
 /** Where a spot on the field lands on screen, and how much it's shrunk there. */
-export function at(x: number, y: number, h = 0) {
+export function at(x: number, y: number) {
 	const k = 1 / (1 + A * (WIDTH - y));
-	return { x: (x - 60) * SCALE * k, y: -DEPTH * (1 - k) - h * SCALE * RISE * k, k };
+	return { x: (x - 60) * SCALE * k, y: -DEPTH * (1 - k), k };
 }
 
 /** How wide a run of yards is drawn where it is: a line a yard wide is narrower across the field. */
@@ -113,6 +112,16 @@ async function draw(offense: Team, defense: Team, home: Team) {
 		g.fillRect(x, y, w, h);
 		g.globalAlpha = 1;
 	};
+	// How wide a line of lettering is, and how tall its capitals stand, in yards.
+	const measure = (str: string, size: number, weight: number, spacing = 0) => {
+		g.save();
+		g.setTransform(1, 0, 0, 1, 0, 0);
+		g.font = `${weight} ${size * R}px ${FONT}`;
+		g.letterSpacing = `${spacing * R}px`;
+		const m = g.measureText(str);
+		g.restore();
+		return { width: m.width / R, height: m.actualBoundingBoxAscent / R };
+	};
 	// Lettering a size in yards, set in real pixels so the glyphs are drawn at full size.
 	const text = (
 		str: string,
@@ -147,12 +156,16 @@ async function draw(offense: Team, defense: Team, home: Team) {
 		[offense, offenseLogo, 0, -1],
 		[defense, defenseLogo, 110, 1]
 	] as const) {
-		const size = 7.4;
+		// As tall as fits the end zone, or smaller where a long name (Buccaneers) would run under the logos.
+		const name = team.nickname.toUpperCase();
+		const room = 2 * (18.5 - 3.3 - 0.8);
+		const size = 7.4 * Math.min(1, room / measure(name, 7.4, 800, 0.5).width);
+		const spacing = (0.5 * size) / 7.4;
 		fill(mix(team.uniform.main, GRASS, 0.55), 1, x0, 0, 10, WIDTH);
 		g.save();
 		g.translate(x0 + 5, WIDTH / 2);
 		g.rotate((turn * Math.PI) / 2);
-		text(team.nickname.toUpperCase(), 0, size * 0.36, size, 800, 'center', 0.85, 0.5);
+		text(name, 0, measure(name, size, 800, spacing).height / 2, size, 800, 'center', 0.85, spacing);
 		if (logo) {
 			g.globalAlpha = 0.9;
 			for (const side of [-1, 1]) g.drawImage(logo, side * 18.5 - 3.3, -3.3, 6.6, 6.6);
@@ -161,10 +174,9 @@ async function draw(offense: Team, defense: Team, home: Team) {
 		g.restore();
 	}
 
-	for (let x = 10; x <= 110; x += 5) {
-		const w = x === 10 || x === 110 ? 0.3 : 0.16;
-		fill(PAINT, 0.5, x - w / 2, 0.22, w, WIDTH - 0.44);
-	}
+	// Yard lines stop 8 in short of the border. The goal lines are 8 in wide and lie in the end zones.
+	for (let x = 15; x <= 105; x += 5) fill(PAINT, 0.5, x - 0.08, 0.22, 0.16, WIDTH - 0.44);
+	for (const x of [10 - 0.22, 110]) fill(PAINT, 0.5, x, 0.22, 0.22, WIDTH - 0.44);
 	const farHash = 23.583;
 	const nearHash = WIDTH - 23.583;
 	const tick = 0.667;
@@ -174,15 +186,16 @@ async function draw(offense: Team, defense: Team, home: Team) {
 				fill(PAINT, 0.5, x - tick / 2, y, tick, 0.12);
 			continue;
 		}
-		for (const y of [0.11, farHash - tick, nearHash, WIDTH - 0.11 - tick])
+		for (const y of [0.22, farHash - tick, nearHash, WIDTH - 0.22 - tick])
 			fill(PAINT, 0.45, x - 0.06, y, 0.12, tick);
 	}
 	for (const x of [12, 108]) fill(PAINT, 0.5, x - 0.06, WIDTH / 2 - 0.5, 0.12, 1);
 
 	// The numbers straddle their yard line. The far row reads from the far sideline, so from here it's upside down.
-	const size = 2.85;
+	// 6 ft of visible digit, measured from the face itself.
+	const size = (2.85 * 2) / measure('0', 2.85, 600).height;
 	const gap = 0.3;
-	const digit = 1.3;
+	const digit = measure('0', size, 600).width;
 	for (let n = 10; n <= 50; n += 10) {
 		for (const x of n === 50 ? [60] : [10 + n, 110 - n]) {
 			for (const far of [false, true]) {
