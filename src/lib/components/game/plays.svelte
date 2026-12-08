@@ -145,7 +145,12 @@
 					</summary>
 					{#if open && drive.team && defense && drive.plays.some((p) => p.path)}
 						<div class="border-t border-border/60 py-3">
-							<DriveChart drive={{ ...drive, team: drive.team }} {defense} bind:active={pointing} />
+							<DriveChart
+								drive={{ ...drive, team: drive.team }}
+								{defense}
+								home={game.home.team}
+								bind:active={pointing}
+							/>
 						</div>
 					{/if}
 					<ol class="border-t border-border/60">
@@ -161,7 +166,7 @@
 								onpointerleave={() => (pointing = null)}
 							>
 								{#if n}
-									<!-- The play's down, as on the field above. A kick has none: just its colour. -->
+									<!-- The play's down, as on the field above. A kickoff has none: just its colour. -->
 									<span
 										class={cn(
 											'absolute rounded-full font-mono text-[0.6rem] font-semibold text-background',
