@@ -9,12 +9,11 @@
 	}
 
 	/**
-	 * What a play is labelled with, on the field and in the list: the down it was on. A kick goes without,
-	 * since it's special teams, not one of the offense's downs.
+	 * What a play is labelled with, on the field and in the list: the down it was on. A punt or a field goal is on
+	 * one too, usually 4th. A kickoff goes without: it's on no down.
 	 */
 	export function tagOf(play: Charted) {
-		const kick = ['punt', 'kickoff', 'fieldGoal'].includes(play.path.kind);
-		return kick ? null : play.downNumber;
+		return play.path.kind === 'kickoff' ? null : play.downNumber;
 	}
 
 	/** Each kind of play in the colour of its kind of stat, so a catch here is a catch in the box score. */
@@ -39,64 +38,59 @@
 				return 'var(--muted-foreground)';
 		}
 	}
+
+	const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+
+	/** What a play came to, by where it ended: "+8", "Inc", "Punt 35". */
+	export function gainOf({ kind, from, to, landed, failed }: PlayPath) {
+		switch (kind) {
+			case 'incomplete':
+				return 'Inc';
+			case 'interception':
+				return 'Int';
+			case 'punt':
+				return landed == null ? 'Punt' : `Punt ${Math.abs(landed - from)}`;
+			case 'kickoff':
+				return 'Kickoff';
+			case 'fieldGoal':
+				return failed ? 'No good' : 'Good';
+			case 'fumble':
+				return failed ? 'Fumble' : signed(to - from);
+			case 'other':
+				return null;
+			default:
+				return signed(to - from);
+		}
+	}
 </script>
 
 <script lang="ts">
+	import { fade } from 'svelte/transition';
+	import { duration } from '#lib/motion.js';
+	import { cn } from '#lib/utils.js';
+	import { at, bounds, LENGTH, MARGIN, paint, WIDTH, yards } from '#lib/components/game/field.js';
+
 	let {
 		drive,
 		defense,
+		home,
 		active = $bindable(null)
 	}: {
 		drive: Drive & { team: Team };
 		defense: Team;
+		/** Whose logo is at midfield. */
+		home: Team;
 		/** The play being pointed at, here or in the list under the chart. */
 		active?: string | null;
 	} = $props();
 
 	const uid = $props.id();
 
-	/*
-	 * The field from up in the stands, the drive's own end zone on the left. The camera's perspective is simple:
-	 * a point `z` yards from the near sideline shrinks by k = 1 / (1 + 0.0066z) toward a vanishing point above the
-	 * field. Each play gets its own line across the field, the first at the far side and the last nearest, so the
-	 * drive climbs down toward the camera as it goes, and the plays nearest the end zone are drawn biggest.
-	 */
-	const W = 720;
-	const NEAR = 318;
-	const VANISH = -261;
-	const YARD = 5.6;
-	const WIDTH = 53.3;
+	// The field, painted once for this pairing of teams and laid under the plays when it's ready.
+	const painting = $derived(paint(drive.team, defense, home));
 
-	/** A spot on screen: `x` in yards from the back of the drive's own end zone (0 to 120), `z` across, `h` up. */
-	function at(x: number, z: number, h = 0) {
-		const k = 1 / (1 + z * 0.0066);
-		return {
-			x: W / 2 + (x - 60) * YARD * k,
-			y: VANISH + (NEAR - VANISH) * k - h * YARD * k * 1.1,
-			k
-		};
-	}
-	const pt = (p: { x: number; y: number }) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
-	const line = (a: { x: number; y: number }, b: { x: number; y: number }) => `M${pt(a)} L${pt(b)}`;
-	/** A strip of field from one yard line to another, sideline to sideline (or past them). */
-	const strip = (x0: number, x1: number, z0 = 0, z1 = WIDTH) =>
-		`M${pt(at(x0, z0))} L${pt(at(x1, z0))} L${pt(at(x1, z1))} L${pt(at(x0, z1))} Z`;
-	/** A ball in flight from one spot to another along a lane, as a parabola, and its shadow on the grass. */
-	function flight(x0: number, x1: number, z: number, peak: number) {
-		const air: string[] = [];
-		const ground: string[] = [];
-		for (let i = 0; i <= 32; i++) {
-			const t = i / 32;
-			const x = x0 + (x1 - x0) * t;
-			air.push(pt(at(x, z, 4 * peak * t * (1 - t))));
-			ground.push(pt(at(x, z)));
-		}
-		return {
-			air: `M${air.join(' L')}`,
-			ground: `M${ground.join(' L')}`,
-			top: at((x0 + x1) / 2, z, peak).y
-		};
-	}
+	type Spot = { x: number; y: number; k: number };
+	const pt = (p: Spot) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
 
 	type Shape =
 		| {
@@ -106,14 +100,12 @@
 				width: number;
 				dash?: string;
 				opacity?: number;
-				arrow?: string;
-				/** How high on screen a ball in flight goes, to make room for it. */
-				top?: number;
+				arrow?: boolean;
 		  }
 		| { type: 'dot'; x: number; y: number; r: number; color: string }
 		| { type: 'miss'; x: number; y: number; r: number; color: string }
 		| { type: 'flag'; x: number; y: number; k: number }
-		| { type: 'posts'; x: number; y: number; k: number }
+		| { type: 'posts'; d: string; width: number }
 		| { type: 'glow'; x: number; y: number; r: number };
 
 	/** The arrowheads, one per colour: a marker can't take the colour of the line it ends. */
@@ -129,267 +121,304 @@
 	const arrowFor = (color: string) =>
 		`url(#${uid}-${Object.entries(ARROWS).find(([, c]) => c === color)?.[0] ?? 'muted'})`;
 
-	/** How high a pass goes for how far it went: a short one stays low, a catch at the line barely leaves it. */
+	/** How far a pass bends for how far it went: from up here a ball in the air is a shallow curve. */
 	const lob = (yards: number) => Math.min(2 + Math.abs(yards) * 0.42, 0.5 + Math.abs(yards) * 0.6);
 
 	const plays = $derived(charted(drive));
 	// Another open drive's play being pointed at leaves this one alone.
 	const mine = $derived(plays.some((play) => play.id === active));
-	const lane = (i: number) => (plays.length < 2 ? 27 : 45 - (i * 36) / (plays.length - 1));
+	/** Each play's own line across the field, the first at the far side and the last nearest. */
+	const lane = (i: number) =>
+		plays.length < 2 ? WIDTH / 2 : 5.5 + (i * (WIDTH - 11)) / (plays.length - 1);
 
-	function shapes(play: Charted, z: number): Shape[] {
+	function shapes(play: Charted, lane: number): Shape[] {
 		const { kind, failed } = play.path;
 		const x0 = play.path.from + 10;
 		const x1 = play.path.to + 10;
 		const landed = play.path.landed == null ? null : play.path.landed + 10;
 		const color = colorOf(play.path);
-		const start = at(x0, z);
-		const end = at(x1, z);
-		const w = 3.4 * start.k + 0.6;
+		const on = (x: number, h = 0, y = lane) => at(x, y, h);
+		const start = on(x0);
+		const end = on(x1);
+		const w = (n: number) => yards(n, start.k);
 		const out: Shape[] = [];
-		const ball = (to: number, peak: number, dash?: string, c = color) => {
-			const { air, ground, top } = flight(x0, to, z, peak);
-			out.push({ type: 'path', d: ground, color: '#000', width: w * 1.1, opacity: 0.45 });
-			out.push({ type: 'path', d: air, color: c, width: w * 0.8, dash, top });
-			return at(to, z);
+		// The ball in the air, from overhead: a shallow bend toward the far side that stays inside its own lane.
+		const ball = (to: number, bend: number, dash?: string, c = color) => {
+			const points: string[] = [];
+			for (let i = 0; i <= 24; i++) {
+				const t = i / 24;
+				points.push(
+					pt(on(x0 + (to - x0) * t, 0, lane - Math.min(1.3, bend * 0.2) * 4 * t * (1 - t)))
+				);
+			}
+			out.push({ type: 'path', d: `M${points.join(' L')}`, color: c, width: w(0.34), dash });
+			return on(to);
 		};
-		const carry = (from: { x: number; y: number }, opacity = 1, dash?: string) => {
+		const carry = (from: Spot, opacity = 1, dash?: string) => {
 			if (Math.abs(from.x - end.x) < 1) return;
 			out.push({
 				type: 'path',
-				d: line(from, end),
+				d: `M${pt(from)} L${pt(end)}`,
 				color,
-				width: w,
+				width: w(0.42),
 				opacity,
 				dash,
-				arrow: arrowFor(color)
+				arrow: true
 			});
 		};
+		const dashes = (...n: number[]) => n.map((d) => w(d).toFixed(1)).join(' ');
 
 		switch (kind) {
 			case 'pass': {
-				// No catch point from ESPN: one arc from the line of scrimmage to where the play ended.
+				// No catch point from ESPN: one bend from the line of scrimmage to where the play ended.
 				const caught = ball(landed ?? x1, lob((landed ?? x1) - x0));
-				out.push({ type: 'dot', ...caught, r: 3 * start.k + 0.8, color });
-				carry(caught, 0.6);
+				out.push({ type: 'dot', ...caught, r: w(0.55), color });
+				carry(caught, 0.85);
 				break;
 			}
 			case 'incomplete': {
 				const to = landed ?? x0 + 7;
-				const fell = ball(to, lob(to - x0), '5 4', 'var(--muted-foreground)');
-				out.push({ type: 'miss', ...fell, r: 4.5 * start.k + 1, color: 'var(--foreground)' });
+				const fell = ball(to, lob(to - x0), dashes(0.9, 0.7), 'var(--muted-foreground)');
+				out.push({ type: 'miss', ...fell, r: w(0.75), color: 'var(--foreground)' });
 				break;
 			}
 			case 'interception': {
 				const to = landed ?? x0 + 7;
 				const picked = ball(to, lob(to - x0));
-				out.push({ type: 'miss', ...picked, r: 4.5 * start.k + 1, color });
-				carry(picked, 0.6, '4 3');
+				out.push({ type: 'miss', ...picked, r: w(0.75), color });
+				carry(picked, 0.6, dashes(0.6, 0.45));
 				break;
 			}
 			case 'punt':
 			case 'kickoff': {
 				const to = landed ?? x1;
-				const down = ball(to, Math.min(16, Math.abs(to - x0) * 0.3), '1 5');
-				carry(down, 0.6);
+				const down = ball(to, Math.min(16, Math.abs(to - x0) * 0.3), dashes(0.2, 0.7));
+				out.push({ type: 'dot', ...down, r: w(0.5), color });
+				carry(down, 0.75);
 				break;
 			}
 			case 'fieldGoal': {
-				const posts = ball(120, 12, '1 5');
-				out.push({ type: 'posts', ...posts });
-				if (failed) out.push({ type: 'miss', ...posts, r: 5 * posts.k + 1, color: 'var(--flag)' });
+				const posts = ball(LENGTH, 12, dashes(0.2, 0.7));
+				// The crossbar, 18 ft 6 in wide, over the end line.
+				out.push({
+					type: 'posts',
+					d: `M${pt(on(LENGTH, 0, lane - 3.08))} L${pt(on(LENGTH, 0, lane + 3.08))}`,
+					width: w(0.3)
+				});
+				if (failed) out.push({ type: 'miss', ...posts, r: w(0.9), color: 'var(--flag)' });
 				break;
 			}
 			case 'penalty':
-				carry(start, 1, '3 3');
+				carry(start, 1, dashes(0.7, 0.6));
 				out.push({ type: 'flag', ...start });
 				break;
 			case 'fumble':
 				carry(start);
-				out.push({ type: 'dot', ...end, r: 3.6 * end.k + 0.8, color });
+				out.push({ type: 'dot', ...end, r: w(0.6), color });
 				break;
 			default:
-				if (Math.abs(start.x - end.x) < 1)
-					out.push({ type: 'dot', ...end, r: 2.4 * end.k + 0.6, color });
+				if (Math.abs(start.x - end.x) < 1) out.push({ type: 'dot', ...end, r: w(0.45), color });
 				else carry(start);
 		}
-		if (play.scoring && kind !== 'fieldGoal') out.push({ type: 'glow', ...end, r: 22 * end.k });
+		if (play.scoring && kind !== 'fieldGoal') out.push({ type: 'glow', ...end, r: w(4) });
 		return out;
 	}
 
 	const drawn = $derived(
 		plays.map((play, i) => {
-			const z = lane(i);
-			const from = at(play.path.from + 10, z);
+			const y = lane(i);
+			const x0 = play.path.from + 10;
+			const ends = [
+				x0,
+				play.path.to + 10,
+				...(play.path.landed == null ? [] : [play.path.landed + 10])
+			];
+			// Where the label goes: by the end of the play, on the side it went.
+			const last =
+				play.path.kind === 'incomplete'
+					? (play.path.landed ?? play.path.from + 7) + 10
+					: play.path.to + 10;
 			return {
 				play,
 				n: tagOf(play),
-				from,
-				tick: line(at(play.path.from + 10, z - 1.6), at(play.path.from + 10, z + 1.6)),
-				tag: at(play.path.from + 7.8, z),
-				shapes: shapes(play, z),
+				gain: gainOf(play.path),
+				start: at(x0, y),
+				end: at(last, y),
+				ahead: last >= x0,
+				shapes: shapes(play, y),
+				// The whole lane, for pointing at.
+				hit: `M${pt(at(Math.min(...ends) - 2, y))} L${pt(at(Math.max(...ends) + 1, y))}`,
+				hitWidth: yards(3, at(x0, y).k),
 				// Where the next play picks up: the ball doesn't always stay where this one left it.
 				next:
 					i < plays.length - 1
-						? line(at(play.path.to + 10, z), at(plays[i + 1].path.from + 10, lane(i + 1)))
+						? `M${pt(at(play.path.to + 10, y))} L${pt(at(plays[i + 1].path.from + 10, lane(i + 1)))}`
 						: null
 			};
 		})
 	);
 
-	// Room above the far sideline for the highest ball in the air, and no more.
-	const top = $derived(
-		Math.min(
-			at(0, WIDTH + 3).y - 12,
-			...drawn.flatMap(({ shapes }) => shapes.map((s) => (s.type === 'path' && s.top) || Infinity))
-		) - 8
-	);
-	const BOTTOM = at(0, -3).y + 2;
-
-	const yardLines = Array.from({ length: 21 }, (_, i) => 10 + i * 5);
-	const numbers = Array.from({ length: 9 }, (_, i) => 20 + i * 10).flatMap((x) =>
-		[3.5, 50].map((z) => ({ x, z, n: x - 10 > 50 ? 110 - x : x - 10, p: at(x, z) }))
-	);
-	const ends = $derived([
-		{ team: drive.team, x0: 0, x1: 10, opacity: 0.2 },
-		{ team: defense, x0: 110, x1: 120, opacity: 0.38 }
-	]);
-	const label = (x: number) => ({ ...at(x, WIDTH / 2) });
+	const VIEW = {
+		x: bounds.left,
+		y: bounds.top,
+		w: bounds.right - bounds.left,
+		h: bounds.bottom - bounds.top
+	};
+	/** A spot on screen as a share of the chart, for the labels laid over it. */
+	const left = (p: Spot) => `${(((p.x - VIEW.x) / VIEW.w) * 100).toFixed(2)}%`;
+	const top = (p: Spot) => `${(((p.y - VIEW.y) / VIEW.h) * 100).toFixed(2)}%`;
+	// The field's outline, for before its paint arrives.
+	const apron = [
+		at(-MARGIN, -MARGIN),
+		at(LENGTH + MARGIN, -MARGIN),
+		at(LENGTH + MARGIN, WIDTH + MARGIN),
+		at(-MARGIN, WIDTH + MARGIN)
+	];
+	const dimmed = (play: Charted) => mine && active !== play.id;
 </script>
 
 <!-- The drive across the whole field, one line per play. The list under it says the same in words. -->
-<svg
-	viewBox="0 {top} {W} {BOTTOM - top}"
-	class="block h-auto w-full select-none"
-	role="img"
-	aria-label="{drive.team.name}: {drive.result ?? 'drive'}, {drive.summary}"
->
-	<defs>
-		{#each Object.entries(ARROWS) as [key, color] (key)}
-			<marker
-				id="{uid}-{key}"
-				viewBox="0 0 10 10"
-				refX="7"
-				refY="5"
-				markerWidth="2.6"
-				markerHeight="2.6"
-				orient="auto-start-reverse"
-			>
-				<path d="M0,0 L10,5 L0,10 z" style:fill={color} />
-			</marker>
-		{/each}
-		<radialGradient id="{uid}-glow">
-			<stop offset="0" stop-color="var(--pylon)" stop-opacity="0.55" />
-			<stop offset="1" stop-color="var(--pylon)" stop-opacity="0" />
-		</radialGradient>
-	</defs>
-
-	<!-- Grass, mown in five-yard stripes, with each team's end zone in its colour. -->
-	<path d={strip(-3, 123, -3, WIDTH + 3)} fill="#0b0f0d" />
-	<path d={strip(0, 120)} fill="#121a16" />
-	{#each yardLines.filter((x) => x % 10 === 0 && x < 110) as x (x)}
-		<path d={strip(x, x + 5)} fill="#142019" />
-	{/each}
-	{#each ends as end (end.x0)}
-		{@const p = label((end.x0 + end.x1) / 2)}
-		<path d={strip(end.x0, end.x1)} style:fill={end.team.color} opacity={end.opacity} />
-		<text
-			x={p.x}
-			y={p.y + 6 * p.k}
-			font-size={18 * p.k}
-			text-anchor="middle"
-			class="fill-foreground/30 font-display font-bold tracking-widest"
-			>{end.team.abbreviation}</text
-		>
-	{/each}
-	{#each yardLines as x (x)}
-		{@const a = at(x, 0)}
-		{@const b = at(x, WIDTH)}
-		<line
-			x1={a.x}
-			y1={a.y}
-			x2={b.x}
-			y2={b.y}
-			class="stroke-foreground"
-			stroke-opacity={x === 10 || x === 110 ? 0.4 : x % 10 === 0 ? 0.14 : 0.06}
-		/>
-	{/each}
-	{#each numbers as { x, z, n, p } (`${x}-${z}`)}
-		<text
-			x={p.x}
-			y={p.y + 5 * p.k}
-			font-size={17 * p.k}
-			text-anchor="middle"
-			class="fill-foreground/20 font-display font-semibold">{n}</text
-		>
-	{/each}
-
-	{#each drawn as { next }, i (i)}
-		{#if next}
-			<path d={next} class="stroke-foreground/20" stroke-dasharray="2 3" fill="none" />
-		{/if}
-	{/each}
-
-	{#each drawn as { play, n, from, tick, tag, shapes: list } (play.id)}
-		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<g
-			class="transition-opacity duration-150"
-			opacity={mine && active !== play.id ? 0.18 : 1}
-			onpointerenter={() => (active = play.id)}
-			onpointerleave={() => (active = null)}
-		>
-			<path d={tick} class="stroke-foreground/50" stroke-width="1.4" />
-			<circle cx={from.x} cy={from.y} r={2.4 * from.k + 0.6} class="fill-foreground" />
-			{#each list as s, j (j)}
-				{#if s.type === 'path'}
-					<path
-						d={s.d}
-						fill="none"
-						style:stroke={s.color}
-						stroke-width={s.width}
-						stroke-opacity={s.opacity ?? 1}
-						stroke-dasharray={s.dash}
-						stroke-linecap="round"
-						marker-end={s.arrow}
-					/>
-				{:else if s.type === 'dot'}
-					<circle cx={s.x} cy={s.y} r={s.r} style:fill={s.color} />
-				{:else if s.type === 'miss'}
-					<path
-						d="M{s.x - s.r},{s.y - s.r} L{s.x + s.r},{s.y + s.r} M{s.x + s.r},{s.y - s.r} L{s.x -
-							s.r},{s.y + s.r}"
-						style:stroke={s.color}
-						stroke-width="2.2"
-						stroke-linecap="round"
-					/>
-				{:else if s.type === 'flag'}
-					<path
-						d="M{s.x},{s.y} l0,{-14 * s.k} l{9 * s.k},{3 * s.k} l{-9 * s.k},{4 * s.k}"
-						style:fill="var(--penalty)"
-						style:stroke="var(--penalty)"
-						stroke-width="1.4"
-						stroke-linejoin="round"
-					/>
-				{:else if s.type === 'posts'}
-					<path
-						d="M{s.x - 7 * s.k},{s.y - 22 * s.k} L{s.x - 7 * s.k},{s.y - 8 * s.k} L{s.x +
-							7 * s.k},{s.y - 8 * s.k} L{s.x + 7 * s.k},{s.y - 22 * s.k} M{s.x},{s.y -
-							8 * s.k} L{s.x},{s.y}"
-						class="stroke-foreground"
-						stroke-width="1.6"
-						fill="none"
-					/>
-				{:else if s.type === 'glow'}
-					<circle cx={s.x} cy={s.y} r={s.r} fill="url(#{uid}-glow)" />
-				{/if}
+<div class="relative select-none">
+	<svg
+		viewBox="{VIEW.x} {VIEW.y} {VIEW.w} {VIEW.h}"
+		class="block h-auto w-full"
+		role="img"
+		aria-label="{drive.team.name}: {drive.result ?? 'drive'}, {drive.summary}"
+	>
+		<defs>
+			{#each Object.entries(ARROWS) as [key, color] (key)}
+				<marker
+					id="{uid}-{key}"
+					viewBox="0 0 10 10"
+					refX="6"
+					refY="5"
+					markerWidth="2.8"
+					markerHeight="2.8"
+					orient="auto-start-reverse"
+				>
+					<path d="M0,0 L10,5 L0,10 z" style:fill={color} />
+				</marker>
 			{/each}
-			{#if n}<text
-					x={tag.x}
-					y={tag.y + 3.5 * tag.k}
-					font-size={10 * tag.k + 2}
-					text-anchor="end"
-					class="fill-foreground/60 font-mono">{n}</text
-				>{/if}
-		</g>
-	{/each}
-</svg>
+			<radialGradient id="{uid}-glow">
+				<stop offset="0" stop-color="var(--pylon)" stop-opacity="0.55" />
+				<stop offset="1" stop-color="var(--pylon)" stop-opacity="0" />
+			</radialGradient>
+		</defs>
+
+		<path d="M{apron.map(pt).join(' L')} Z" fill="#132019" />
+		{#await painting then field}
+			{#if field}
+				<image
+					href={field}
+					x={VIEW.x}
+					y={VIEW.y}
+					width={VIEW.w}
+					height={VIEW.h}
+					preserveAspectRatio="none"
+					in:fade={{ duration: duration(300) }}
+				/>
+			{/if}
+		{/await}
+
+		{#each drawn as { next }, i (i)}
+			{#if next}
+				<path
+					d={next}
+					class="stroke-foreground/30"
+					stroke-width="1"
+					stroke-dasharray="2 3"
+					fill="none"
+				/>
+			{/if}
+		{/each}
+
+		{#each drawn as { play, shapes: list, hit, hitWidth } (play.id)}
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<g
+				class="transition-opacity duration-150"
+				opacity={dimmed(play) ? 0.16 : 1}
+				onpointerenter={() => (active = play.id)}
+				onpointerleave={() => (active = null)}
+			>
+				{#each list as s, j (j)}
+					{#if s.type === 'path'}
+						<path
+							d={s.d}
+							fill="none"
+							style:stroke={s.color}
+							stroke-width={s.width}
+							stroke-opacity={s.opacity ?? 1}
+							stroke-dasharray={s.dash}
+							stroke-linecap="round"
+							marker-end={s.arrow ? arrowFor(s.color) : undefined}
+						/>
+					{:else if s.type === 'dot'}
+						<circle cx={s.x} cy={s.y} r={s.r} style:fill={s.color} />
+					{:else if s.type === 'miss'}
+						<path
+							d="M{s.x - s.r},{s.y - s.r * 0.6} L{s.x + s.r},{s.y + s.r * 0.6} M{s.x + s.r},{s.y -
+								s.r * 0.6} L{s.x - s.r},{s.y + s.r * 0.6}"
+							style:stroke={s.color}
+							stroke-width={s.r * 0.35}
+							stroke-linecap="round"
+						/>
+					{:else if s.type === 'flag'}
+						<path
+							d="M{s.x},{s.y - 2 * s.k} l{11 * s.k},{-9 * s.k} l{-2 * s.k},{13 * s.k} z"
+							style:fill="var(--penalty)"
+						/>
+					{:else if s.type === 'posts'}
+						<path
+							d={s.d}
+							style:stroke="var(--penalty)"
+							stroke-width={s.width}
+							stroke-linecap="round"
+						/>
+					{:else if s.type === 'glow'}
+						<circle cx={s.x} cy={s.y} r={s.r} fill="url(#{uid}-glow)" />
+					{/if}
+				{/each}
+				<path
+					d={hit}
+					stroke="transparent"
+					stroke-width={hitWidth}
+					fill="none"
+					class="cursor-pointer"
+				/>
+			</g>
+		{/each}
+	</svg>
+
+	<!-- Each play's down where it started and what it came to where it ended, kept the same size at any width.
+	     A phone has room for the gains of only the play being pointed at. -->
+	<div aria-hidden="true" class="pointer-events-none absolute inset-0">
+		{#each drawn as { play, n, gain, start, end, ahead } (play.id)}
+			{@const off = dimmed(play)}
+			{@const color = colorOf(play.path)}
+			<span
+				class={cn(
+					'absolute grid -translate-1/2 place-items-center rounded-full font-mono font-semibold text-background ring-background transition-opacity duration-150',
+					n
+						? 'size-[11px] text-[7px] ring-1 sm:size-4 sm:text-[9.5px] sm:ring-2'
+						: 'size-1.5 ring-1 sm:size-2'
+				)}
+				style:left={left(start)}
+				style:top={top(start)}
+				style:background={color}
+				style:opacity={off ? 0.16 : 1}>{n}</span
+			>
+			{#if gain}
+				<span
+					class={cn(
+						'absolute -translate-y-1/2 rounded-[5px] bg-background/80 px-1 py-0.5 font-mono text-[9.5px] leading-none font-semibold whitespace-nowrap text-foreground backdrop-blur-sm transition-opacity duration-150 sm:text-[11px]',
+						ahead ? 'ml-2' : '-ml-2 -translate-x-full',
+						active !== play.id && 'max-sm:opacity-0!'
+					)}
+					style:left={left(end)}
+					style:top={top(end)}
+					style:opacity={off ? 0.16 : 1}>{gain}</span
+				>
+			{/if}
+		{/each}
+	</div>
+</div>
