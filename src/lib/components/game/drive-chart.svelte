@@ -244,7 +244,7 @@
 			// for it before the down chip, or else past the chip. A field goal's is by the posts, inside them.
 			const went = last >= x0 ? 1 : -1;
 			const turned = kick || (went > 0 ? last > 95 : last < 25);
-			const beside = turned && Math.abs(last - x0) < roomFor(gain);
+			const beside = turned && Math.abs(last - x0) < roomFor(gain, at(x0, y).k);
 			return {
 				play,
 				n: tagOf(play),
@@ -285,14 +285,17 @@
 	const dimmed = (play: Charted) => mine && active !== play.id;
 	// What last pressed on the chart: a mouse points by hovering, anything else by tapping.
 	let pointer = 'mouse';
-	/** The yards of lane a label needs beside it, on the narrowest chart (a phone, where a yard across the far side is about 1.6 px). */
-	const roomFor = (gain: string | null) => (gain ? (gain.length * 6 + 22) / 1.6 : 0);
+	// How wide the chart is drawn, for how much lane a label needs; a phone's until it's measured.
+	let width = $state(320);
+	/** The yards of lane a label needs beside it, where a lane has shrunk by `k`: its width, its gap, the chip's. */
+	const roomFor = (gain: string | null, k: number) =>
+		gain ? (gain.length * 7 + 24) / ((width / VIEW.w) * yards(1, k)) : 0;
 	// Past a dozen plays the lanes are too close for every gain to fit beside its neighbours.
 	const crowded = $derived(plays.length > 12);
 </script>
 
 <!-- The drive across the whole field, one line per play. The list under it says the same in words. -->
-<div class="relative select-none">
+<div class="relative select-none" bind:clientWidth={width}>
 	<svg
 		viewBox="{VIEW.x} {VIEW.y} {VIEW.w} {VIEW.h}"
 		class="block h-auto w-full"
