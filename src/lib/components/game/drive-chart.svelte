@@ -275,6 +275,8 @@
 		at(-MARGIN, WIDTH + MARGIN)
 	];
 	const dimmed = (play: Charted) => mine && active !== play.id;
+	// Past a dozen plays the lanes are too close for every gain to fit beside its neighbours.
+	const crowded = $derived(plays.length > 12);
 </script>
 
 <!-- The drive across the whole field, one line per play. The list under it says the same in words. -->
@@ -390,7 +392,7 @@
 	</svg>
 
 	<!-- Each play's down where it started and what it came to where it ended, kept the same size at any width.
-	     A phone has room for the gains of only the play being pointed at. -->
+	     A phone, or a long drive, has room for the gain of only the play being pointed at. -->
 	<div aria-hidden="true" class="pointer-events-none absolute inset-0">
 		{#each drawn as { play, n, gain, start, end, ahead } (play.id)}
 			{@const off = dimmed(play)}
@@ -412,7 +414,7 @@
 					class={cn(
 						'absolute -translate-y-1/2 rounded-[5px] bg-background/80 px-1 py-0.5 font-mono text-[9.5px] leading-none font-semibold whitespace-nowrap text-foreground backdrop-blur-sm transition-opacity duration-150 sm:text-[11px]',
 						ahead ? 'ml-2' : '-ml-2 -translate-x-full',
-						active !== play.id && 'max-sm:opacity-0!'
+						active !== play.id && (crowded ? 'opacity-0!' : 'max-sm:opacity-0!')
 					)}
 					style:left={left(end)}
 					style:top={top(end)}
